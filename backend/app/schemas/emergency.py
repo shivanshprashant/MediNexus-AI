@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+﻿from pydantic import BaseModel
 from typing import Optional, Literal
 
 SeverityType = Literal['LOW', 'MODERATE', 'HIGH', 'EMERGENCY']
@@ -62,9 +62,17 @@ class EmergencyStatusUpdate(BaseModel):
     driverPhone: Optional[str] = None
     ambulanceType: Optional[str] = None
 
+class HospitalRecommendation(BaseModel):
+    found: bool
+    id: Optional[str] = None
+    name: Optional[str] = None
+    distance_km: Optional[float] = None
+
 class SymptomAnalysisRequest(BaseModel):
     symptom_text: str
     medical_context: Optional[str] = ""
+    patient_latitude: Optional[float] = None
+    patient_longitude: Optional[float] = None
 
 class SymptomAnalysisResponse(BaseModel):
     severity: SeverityType
@@ -80,3 +88,5 @@ class SymptomAnalysisResponse(BaseModel):
     next_step: Optional[str] = None
     consultation_mode: Optional[str] = None
     immediate_guidance: Optional[list] = None
+    hospital: Optional[HospitalRecommendation] = None
+

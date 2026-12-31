@@ -114,4 +114,5 @@ class HospitalCreateSchema(BaseModel):
     adminName: str
     adminEmail: str
     adminPassword: Optional[str] = "password123"
+    departments: List[DepartmentItemSchema] = []
 

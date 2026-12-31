@@ -23,6 +23,15 @@ EMERGENCY_TRIGGERS = [
     "seizure",
     "stroke",
     "collapsed",
+    # Trauma & Violence
+    "shot",
+    "gunshot",
+    "stabbed",
+    "stabbing",
+    "bullet",
+    "accident",
+    "fracture",
+    "broken bone",
     # Toxic Ingestion & Poisoning
     "drank floor cleaner",
     "drank cleaner",
@@ -57,6 +66,10 @@ EMERGENCY_TRIGGERS = [
     "scorpian sting",
     "scorpion",
     "scorpian",
+    "snake",
+    "bitten",
+    "bite",
+    "bitten by a snake",
     "bichhu ne kaat liya",
     "saanp ne kaat liya",
     "zeher pee liya",
@@ -68,17 +81,17 @@ EMERGENCY_TRIGGERS = [
     "burst appendix",
 
     # Hindi (Devanagari script)
-    "बेहोश",
-    "होश में नहीं",
-    "होश नहीं",
-    "सांस लेने में बहुत दिक्कत",
-    "सांस लेने में दिक्कत",
-    "सांस नहीं आ रही",
-    "सांस नहीं ले रहे",
-    "सीने में बहुत तेज दर्द",
-    "सीने में तेज दर्द",
-    "दिल का दौरा",
-    "खून बह रहा",
+    "à¤¬à¥‡à¤¹à¥‹à¤¶",
+    "à¤¹à¥‹à¤¶ à¤®à¥‡à¤‚ à¤¨à¤¹à¥€à¤‚",
+    "à¤¹à¥‹à¤¶ à¤¨à¤¹à¥€à¤‚",
+    "à¤¸à¤¾à¤‚à¤¸ à¤²à¥‡à¤¨à¥‡ à¤®à¥‡à¤‚ à¤¬à¤¹à¥à¤¤ à¤¦à¤¿à¤•à¥à¤•à¤¤",
+    "à¤¸à¤¾à¤‚à¤¸ à¤²à¥‡à¤¨à¥‡ à¤®à¥‡à¤‚ à¤¦à¤¿à¤•à¥à¤•à¤¤",
+    "à¤¸à¤¾à¤‚à¤¸ à¤¨à¤¹à¥€à¤‚ à¤† à¤°à¤¹à¥€",
+    "à¤¸à¤¾à¤‚à¤¸ à¤¨à¤¹à¥€à¤‚ à¤²à¥‡ à¤°à¤¹à¥‡",
+    "à¤¸à¥€à¤¨à¥‡ à¤®à¥‡à¤‚ à¤¬à¤¹à¥à¤¤ à¤¤à¥‡à¤œ à¤¦à¤°à¥à¤¦",
+    "à¤¸à¥€à¤¨à¥‡ à¤®à¥‡à¤‚ à¤¤à¥‡à¤œ à¤¦à¤°à¥à¤¦",
+    "à¤¦à¤¿à¤² à¤•à¤¾ à¤¦à¥Œà¤°à¤¾",
+    "à¤–à¥‚à¤¨ à¤¬à¤¹ à¤°à¤¹à¤¾",
 
     # Hinglish (Roman Hindi)
     "unconscious hain",
@@ -94,17 +107,17 @@ EMERGENCY_TRIGGERS = [
     "heart attack aaya",
 
     # Bengali
-    "জ্ঞান হারিয়ে",
-    "অজ্ঞান",
-    "শ্বাসকষ্ট",
+    "à¦œà§à¦žà¦¾à¦¨ à¦¹à¦¾à¦°à¦¿à¦¯à¦¼à§‡",
+    "à¦…à¦œà§à¦žà¦¾à¦¨",
+    "à¦¶à§à¦¬à¦¾à¦¸à¦•à¦·à§à¦Ÿ",
 
     # Tamil
-    "சுயநினைவின்றி",
-    "மயக்கம்",
+    "à®šà¯à®¯à®¨à®¿à®©à¯ˆà®µà®¿à®©à¯à®±à®¿",
+    "à®®à®¯à®•à¯à®•à®®à¯",
 
     # Telugu
-    "స్పృహ తప్పి",
-    "శ్వాస తీసుకోలేకపోతున్నారు",
+    "à°¸à±à°ªà±ƒà°¹ à°¤à°ªà±à°ªà°¿",
+    "à°¶à±à°µà°¾à°¸ à°¤à±€à°¸à±à°•à±‹à°²à±‡à°•à°ªà±‹à°¤à±à°¨à±à°¨à°¾à°°à±",
 ]
 
 
@@ -142,7 +155,7 @@ def get_emergency_guidance(text: str) -> List[str]:
     elif any(k in lowered for k in ["appendix", "appendicitis"]):
         return [
             "Proceed immediately to an Emergency Department with surgical facilities.",
-            "CRITICAL: Strict NPO — do NOT give food, water, or liquids in case urgent surgery is required.",
+            "CRITICAL: Strict NPO â€” do NOT give food, water, or liquids in case urgent surgery is required.",
             "Do NOT apply heating pads or warm compresses to the abdomen.",
             "Do NOT take laxatives, pain medicine, or enemas without physician instruction."
         ]
@@ -153,70 +166,78 @@ def get_emergency_guidance(text: str) -> List[str]:
     ]
 
 
+import re
+
+def detect_current_critical_emergency(text: str) -> bool:
+    if not text:
+        return False
+    lower_text = text.lower()
+    
+    # 1. Negation/Hypothetical/Past filters - if matched, likely NOT a current emergency
+    if re.search(r"what should i do if|what is a|read an article about|years ago|last year|yesterday|a week ago|do not have|not having|worried that i might|hypothetically|not (a|an) emergency", lower_text):
+        return False
+        
+    # 2. Critical Emergency Patterns
+    if re.search(r"(not able to|can't|cannot|struggling to|difficulty) breathe|breath|choking|gasping for air|can't get enough air|struggling for air|short of breath|catch my breath", lower_text):
+        return True
+    if re.search(r"shot|gunshot|bullet|stabbed", lower_text):
+        return True
+    if re.search(r"snake|bitten by a snake|snake bit me", lower_text):
+        return True
+    if re.search(r"unconscious|unconsious|unconcious|passed out|unresponsive|fainted", lower_text):
+        return True
+    if re.search(r"severe chest pain|heart attack|crushing chest pain", lower_text):
+        return True
+    if re.search(r"bleeding heavily|bleeding won't stop|severe uncontrolled bleeding|major traumatic injury", lower_text):
+        return True
+
+    return False
+
 def prescreen_emergency(text: str) -> Optional[HealthAssessment]:
-    """
-    Deterministic fast emergency pre-screening interceptor layer.
-    Checks for immediate life-threatening natural language trigger phrases.
-    """
     if not text:
         return None
-
-    lowered = text.lower()
-    for trigger in EMERGENCY_TRIGGERS:
-        if trigger in lowered:
-            guidance = get_emergency_guidance(lowered)
-            return HealthAssessment(
-                severity="EMERGENCY",
-                emergency=True,
-                department="Emergency Medicine",
-                next_step="EMERGENCY",
-                consultation_mode="NONE",
-                recommended_action="Contact local emergency services and seek immediate professional medical care.",
-                reason=f"Emergency pre-screening interceptor detected critical indicator '{trigger}'. Immediate medical evaluation required.",
-                immediate_guidance=guidance,
-                level="Emergency",
-                rec="Contact local emergency services and seek immediate professional medical care."
-            )
+    if detect_current_critical_emergency(text):
+        guidance = get_emergency_guidance(text.lower())
+        return HealthAssessment(
+            severity="EMERGENCY",
+            emergency=True,
+            department="Emergency Medicine",
+            next_step="EMERGENCY",
+            consultation_mode="NONE",
+            recommended_action="Contact local emergency services and seek immediate professional medical care.",
+            reason="Emergency pre-screening interceptor detected critical indicator. Immediate medical evaluation required.",
+            immediate_guidance=guidance,
+            level="Emergency",
+            rec="Contact local emergency services and seek immediate professional medical care."
+        )
     return None
-
 
 def validate_emergency_assessment(
     assessment: HealthAssessment,
+    text: str,
     request_id: Optional[str] = None
 ) -> HealthAssessment:
-    """
-    Validate and normalize the emergency-related fields
-    of an AI-generated healthcare assessment.
-    Enforces strict bidirectional consistency:
-    - emergency == True <=> severity == "EMERGENCY"
-    - HIGH, MODERATE, LOW <=> emergency == False
-    """
     if request_id:
         print(f"[{request_id}] SAFETY_LAYER_INPUT:\n{assessment.json()}", flush=True)
 
-    # If the AI explicitly marks the case as an emergency,
-    # emergency status takes priority over a lower severity.
-    if assessment.emergency is True:
-        if assessment.severity != "EMERGENCY":
-            assessment.severity = "EMERGENCY"
-            assessment.reason = (
-                assessment.reason
-                + " The case was also marked as requiring "
-                "emergency attention, so the safety layer "
-                "classified the severity as EMERGENCY."
-            )
+    lower_text = text.lower() if text else ""
+    critical_emergency = detect_current_critical_emergency(text)
 
-    # If severity is EMERGENCY, emergency must be true.
+    # 1. EMERGENCY LOCK (Only if the model missed it)
+    if critical_emergency and assessment.severity != "EMERGENCY":
+        assessment.severity = "EMERGENCY"
+        assessment.emergency = True
+        if not assessment.reason or "Safety Layer" not in assessment.reason:
+            assessment.reason = str(assessment.reason or "") + " [Safety Layer: Upgraded to EMERGENCY due to critical indicator.]"
+        if not assessment.immediate_guidance:
+            assessment.immediate_guidance = get_emergency_guidance(lower_text)
+
+    # 2. Consistency
     if assessment.severity == "EMERGENCY":
         assessment.emergency = True
-        assessment.next_step = "EMERGENCY"
-        assessment.consultation_mode = "NONE"
-
-    # For non-emergency severities, ensure emergency flag is False
-    if assessment.severity in ["HIGH", "MODERATE", "LOW"]:
+    elif assessment.severity in ["HIGH", "MODERATE", "LOW"]:
         assessment.emergency = False
 
-    # Ensure immediate_guidance is populated for emergency cases
     if assessment.emergency and not assessment.immediate_guidance:
         assessment.immediate_guidance = [
             "Contact local emergency services immediately.",
@@ -224,19 +245,16 @@ def validate_emergency_assessment(
             "Seek immediate professional medical care."
         ]
 
-    # Validate Guidance Consistency
+    # Filter invalid guidance (burns vs eyes)
     filtered_guidance = []
-    # If the event is clearly an eye issue, and NOT a thermal burn, strip thermal burn guidance
     is_eye = assessment.anatomical_context and any("eye" in ctx.lower() for ctx in assessment.anatomical_context)
     is_burn = assessment.event_type and "burn" in assessment.event_type.lower()
-    has_thermal_exposure = any("hot" in exp.lower() or "fire" in exp.lower() or "boiling" in exp.lower() or "thermal" in exp.lower() for exp in assessment.explicit_exposures)
+    has_thermal_exposure = assessment.explicit_exposures and any("hot" in exp.lower() or "fire" in exp.lower() or "boiling" in exp.lower() or "thermal" in exp.lower() for exp in assessment.explicit_exposures)
 
-    for step in assessment.immediate_guidance:
+    for step in (assessment.immediate_guidance or []):
         step_lower = step.lower()
         if not is_burn and not has_thermal_exposure:
             if any(term in step_lower for term in ["blister", "cling film", "butter", "burn dressing", "cool the burn"]):
-                if request_id:
-                    print(f"[{request_id}] STRIPPED INVALID GUIDANCE: {step}", flush=True)
                 continue
         filtered_guidance.append(step)
 
@@ -246,3 +264,5 @@ def validate_emergency_assessment(
         print(f"[{request_id}] SAFETY_LAYER_OUTPUT:\n{assessment.json()}", flush=True)
 
     return assessment
+
+

@@ -27,9 +27,10 @@ async def trigger_emergency_sos(
     pool: asyncpg.Pool = Depends(get_db_pool)
 ):
     emergency_id = f"emg-{uuid.uuid4().hex[:8]}"
-    now = datetime.now()
-    time_str = now.strftime("%I:%M %p")
-    ts_str = f"Today, {time_str}"
+    now = datetime.utcnow()
+    # Pass ISO string in Z timezone so frontend can parse it correctly
+    time_str = now.isoformat() + "Z"
+    ts_str = time_str
     
     # Run symptom analysis via Shivansh Gupta's LLM contract interface boundary
     ai_res = await analyze_symptom_with_llm(req.complaint or "Acute emergency symptom presentation")
@@ -39,8 +40,8 @@ async def trigger_emergency_sos(
         hospital_id = "hsp-001"
 
     # Default patient info
-    patient_id = req.patient_id or "p-demo-ananya"
-    patient_name = req.patient_name or "Ananya Sharma"
+    patient_id = req.patient_id or "p-demo-shivansh"
+    patient_name = req.patient_name or "Shivansh Prashant"
     age_gender = req.age_gender or "29 / Female"
     med_info = req.medical_info or "Allergies: Penicillin, Sulfa Drugs | Chronic: Asthma | Blood: O+"
 
@@ -61,7 +62,7 @@ async def trigger_emergency_sos(
                 )
 
             # 2. Prioritize patient_name if provided and not yet found
-            if not resolved_patient and req.patient_name and req.patient_name.lower() not in ["patient", "ananya sharma"]:
+            if not resolved_patient and req.patient_name and req.patient_name.lower() not in ["patient", "shivansh sharma"]:
                 resolved_patient = await conn.fetchrow(
                     "SELECT * FROM patients WHERE name ILIKE $1 ORDER BY created_at DESC LIMIT 1",
                     f"%{req.patient_name.strip()}%"
@@ -77,9 +78,9 @@ async def trigger_emergency_sos(
             
             # 4. If no explicit name/token and still not resolved, fallback to demo patient
             if not resolved_patient:
-                if not req.patient_name or req.patient_name.lower() in ["patient", "ananya sharma"]:
+                if not req.patient_name or req.patient_name.lower() in ["patient", "shivansh sharma"]:
                     resolved_patient = await conn.fetchrow(
-                        "SELECT * FROM patients WHERE id = 'p-demo-ananya' OR user_id = 'usr-demo-patient' LIMIT 1"
+                        "SELECT * FROM patients WHERE id = 'p-demo-shivansh' OR user_id = 'usr-demo-patient' LIMIT 1"
                     )
                     if not resolved_patient:
                         resolved_patient = await conn.fetchrow("SELECT * FROM patients LIMIT 1")
@@ -117,9 +118,7 @@ async def trigger_emergency_sos(
         if patient_lat and patient_lng:
             patient_loc = f"GPS: {patient_lat:.4f}, {patient_lng:.4f}"
         else:
-            patient_loc = "Bhopal, Madhya Pradesh"
-            patient_lat = 23.2599
-            patient_lng = 77.4126
+            patient_loc = "Location Unavailable"
 
     if patient_lat and patient_lng:
         maps_link = f"https://www.google.com/maps/dir/?api=1&destination={patient_lat},{patient_lng}"
@@ -140,10 +139,10 @@ async def trigger_emergency_sos(
                 driver_phone = amb_row["driver_phone"]
                 amb_type = amb_row["ambulance_type"]
             else:
-                amb_number = "DL-01-AMB-402"
-                driver_name = "Rajesh Kumar"
-                driver_phone = "+91 83039 36384"
-                amb_type = "ALS (Advanced Life Support)"
+                amb_number = None
+                driver_name = None
+                driver_phone = None
+                amb_type = None
 
     request_data = {
         "id": emergency_id,
@@ -228,26 +227,7 @@ async def list_emergency_requests(
     pool: asyncpg.Pool = Depends(get_db_pool)
 ):
     if not pool:
-        return [
-            EmergencyRequestSchema(
-                id="emg-001",
-                patientId="pt-demo-01",
-                patientName="Ananya Sharma",
-                ageGender="29 / Female",
-                severity="HIGH",
-                requiredCare="Cardiology & Vascular Medicine",
-                requestTime="02:14 PM",
-                timestamp="Today, 02:14 PM",
-                status="HOSPITAL NOTIFIED",
-                complaint="Severe chest tightness radiating to left arm",
-                aiAssessment="Triage Score: 8/10. High risk for Acute Coronary Syndrome.",
-                aiRecommendation="Prepare STAT ECG and notify On-Duty Cardiologist immediately.",
-                aiSummary="29yo F presenting with acute precordial chest pain.",
-                medicalInfo="Allergies: Penicillin | Chronic: Asthma | Blood: O+",
-                emergencyContact=settings.DEMO_EMERGENCY_CONTACT,
-                ambulanceContact=settings.DEMO_AMBULANCE_CONTACT
-            )
-        ]
+        return []
         
     async with pool.acquire() as conn:
         rows = await conn.fetch(
@@ -275,8 +255,14 @@ async def list_emergency_requests(
             age_gender = f"{calc_a} / {r.get('gender') or 'Female'}" if r.get('gender') else (r.get('age_gender') or f"{calc_a} / Female")
             med_info = r.get('medical_info') or f"Allergies: {r.get('allergies') or 'None'} | Meds: {r.get('meds') or 'None'} | Blood: {r.get('blood') or 'O+'}"
             created_dt = r['created_at']
-            time_str = created_dt.strftime("%I:%M %p") if created_dt else "12:00 PM"
-            ts_str = f"Today, {time_str}"
+            if created_dt:
+                # If created_dt is naive, assume UTC and append Z. Otherwise, format iso.
+                time_str = created_dt.isoformat()
+                if created_dt.tzinfo is None:
+                    time_str += "Z"
+            else:
+                time_str = datetime.utcnow().isoformat() + "Z"
+            ts_str = time_str
             
             results.append(EmergencyRequestSchema(
                 id=r['id'],
@@ -321,7 +307,7 @@ async def update_emergency_status(
         return EmergencyRequestSchema(
             id=emergency_id,
             patientId="pt-demo-01",
-            patientName="Ananya Sharma",
+            patientName="Shivansh Prashant",
             ageGender="29 / Female",
             severity="HIGH",
             requiredCare="Cardiology & Vascular Medicine",
@@ -426,7 +412,12 @@ async def update_emergency_status(
         age_gender = f"{calc_a2} / {updated.get('gender') or 'Female'}" if updated.get('gender') else (updated.get('age_gender') or f"{calc_a2} / Female")
         med_info = updated.get('medical_info') or f"Allergies: {updated.get('allergies') or 'None'} | Meds: {updated.get('meds') or 'None'} | Blood: {updated.get('blood') or 'O+'}"
         created_dt = updated['created_at']
-        time_str = created_dt.strftime("%I:%M %p") if created_dt else "12:00 PM"
+        if created_dt:
+            time_str = created_dt.isoformat()
+            if created_dt.tzinfo is None:
+                time_str += "Z"
+        else:
+            time_str = datetime.utcnow().isoformat() + "Z"
         
         return EmergencyRequestSchema(
             id=updated['id'],
@@ -436,7 +427,7 @@ async def update_emergency_status(
             severity=updated['severity'] or "HIGH",
             requiredCare=updated['required_care'] or "Emergency Care",
             requestTime=time_str,
-            timestamp=f"Today, {time_str}",
+            timestamp=time_str,
             status=updated['status'],
             complaint=updated['complaint'] or "",
             aiAssessment=updated['ai_assessment'] or "",
@@ -587,7 +578,12 @@ async def get_active_emergency(
         age_gender = f"{calc_a} / {row.get('gender') or 'Female'}" if row.get('gender') else (row.get('age_gender') or f"{calc_a} / Female")
         med_info = row.get('medical_info') or f"Allergies: {row.get('allergies') or 'None'} | Meds: {row.get('meds') or 'None'} | Blood: {row.get('blood') or 'O+'}"
         created_dt = row['created_at']
-        time_str = created_dt.strftime("%I:%M %p") if created_dt else "12:00 PM"
+        if created_dt:
+            time_str = created_dt.isoformat()
+            if created_dt.tzinfo is None:
+                time_str += "Z"
+        else:
+            time_str = datetime.utcnow().isoformat() + "Z"
         
         return EmergencyRequestSchema(
             id=row['id'],
@@ -597,7 +593,7 @@ async def get_active_emergency(
             severity=row['severity'] or "HIGH",
             requiredCare=row['required_care'] or "Emergency Care",
             requestTime=time_str,
-            timestamp=f"Today, {time_str}",
+            timestamp=time_str,
             status=row['status'],
             complaint=row['complaint'] or "",
             aiAssessment=row['ai_assessment'] or "",

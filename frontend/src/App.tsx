@@ -60,9 +60,11 @@ import { PatientDashboardView } from './components/patient/PatientDashboardView'
 import { BookAppointmentView } from './components/patient/BookAppointmentView';
 import { PatientProfileView } from './components/patient/PatientProfileView';
 import { PatientModals } from './components/patient/PatientModals';
+import { useLocationContext } from './contexts/LocationContext';
 
 export default function App() {
   console.log('🔴 APP v3 LOADED — new code running');
+  const { location, requestLocation } = useLocationContext();
   // Screen state: 'landing' | 'login' | 'patient_register' | 'doctor_register' | 'doctor' | 'patient'
   const [isAuthInitializing, setIsAuthInitializing] = useState(true);
 
@@ -72,13 +74,7 @@ export default function App() {
       const search = window.location.search.toLowerCase();
       if (hash.includes('doctor') || search.includes('doctor')) return 'doctor';
       if (hash.includes('patient') || search.includes('patient')) return 'patient';
-      
-      const token = localStorage.getItem('medinexus_token');
-      const role = localStorage.getItem('userRole');
-      if (token) {
-        if (role === 'doctor') return 'doctor';
-        if (role === 'patient') return 'patient';
-      }
+      if (hash.includes('login') || search.includes('login')) return 'login';
     }
     return 'landing';
   };
@@ -91,19 +87,18 @@ export default function App() {
     const token = localStorage.getItem('medinexus_token');
     const role = localStorage.getItem('userRole');
 
-    if (token && role) {
+    if (token && role && (currentScreen === 'patient' || currentScreen === 'doctor')) {
       if (role === 'patient') {
         fetchPatientProfileApi()
           .then((prof) => {
             if (!isMounted) return;
             if (prof) {
               setCurrentPatientProfile(prof);
-              setCurrentScreen('patient');
-              window.location.hash = 'patient';
             } else {
               localStorage.removeItem('medinexus_token');
               localStorage.removeItem('userRole');
               setCurrentScreen('landing');
+              window.location.hash = 'landing';
             }
           })
           .catch(() => {
@@ -111,6 +106,7 @@ export default function App() {
             localStorage.removeItem('medinexus_token');
             localStorage.removeItem('userRole');
             setCurrentScreen('landing');
+            window.location.hash = 'landing';
           })
           .finally(() => {
             if (isMounted) setIsAuthInitializing(false);
@@ -121,12 +117,11 @@ export default function App() {
             if (!isMounted) return;
             if (prof) {
               setCurrentDoctorProfile(prof);
-              setCurrentScreen('doctor');
-              window.location.hash = 'doctor';
             } else {
               localStorage.removeItem('medinexus_token');
               localStorage.removeItem('userRole');
               setCurrentScreen('landing');
+              window.location.hash = 'landing';
             }
           })
           .catch(() => {
@@ -134,6 +129,7 @@ export default function App() {
             localStorage.removeItem('medinexus_token');
             localStorage.removeItem('userRole');
             setCurrentScreen('landing');
+            window.location.hash = 'landing';
           })
           .finally(() => {
             if (isMounted) setIsAuthInitializing(false);
@@ -144,7 +140,18 @@ export default function App() {
     } else {
       setIsAuthInitializing(false);
     }
-  }, []);
+  }, [currentScreen]);
+
+  // Automatic GPS Fetch for Patient
+  React.useEffect(() => {
+    console.log('[Auto GPS Effect] AuthInit:', isAuthInitializing, 'Screen:', currentScreen, 'Status:', location.status);
+    if (!isAuthInitializing && (currentScreen === 'patient' || currentScreen === 'doctor')) {
+      if (location.status === 'idle') {
+        console.log('[Auto GPS Effect] Triggering requestLocation!');
+        requestLocation();
+      }
+    }
+  }, [isAuthInitializing, currentScreen, location.status, requestLocation]);
 
   React.useEffect(() => {
     const handleHashChange = () => {
@@ -156,16 +163,7 @@ export default function App() {
       else if (hash.includes('patient')) setCurrentScreen('patient');
       else if (hash.includes('login')) setCurrentScreen('login');
       else if (hash === '' || hash === '#landing') {
-        // If user has a valid authenticated session, don't kick them out to landing on blank hash
-        if (token && role === 'patient') {
-          setCurrentScreen('patient');
-          window.location.hash = 'patient';
-        } else if (token && role === 'doctor') {
-          setCurrentScreen('doctor');
-          window.location.hash = 'doctor';
-        } else {
-          setCurrentScreen('landing');
-        }
+        setCurrentScreen('landing');
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -179,15 +177,26 @@ export default function App() {
 
   // Data states (Doctor & Patient)
   const [patients, setPatients] = useState<Patient[]>([]);
-  const [appointments, setAppointments] = useState<Appointment[]>(INITIAL_APPOINTMENTS);
-  const [specialists, setSpecialists] = useState<Specialist[]>(SPECIALISTS);
-    React.useEffect(() => {
-    fetchDoctorsApi().then(docs => {
-      if (docs && docs.length > 0) {
-        setSpecialists(docs);
-      }
-    });
-  }, []);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [specialists, setSpecialists] = useState<Specialist[]>([]);
+  React.useEffect(() => {
+    // If location is being detected, wait
+    if (location.status === 'idle' || location.status === 'detecting') {
+      return;
+    }
+    
+    // If location detected, fetch nearby doctors
+    if (location.status === 'detected' && location.latitude && location.longitude) {
+      fetchDoctorsApi(undefined, location.latitude, location.longitude).then(docs => {
+        if (docs && Array.isArray(docs)) setSpecialists(docs);
+      });
+    } else {
+      // Fallback: fetch all doctors
+      fetchDoctorsApi().then(docs => {
+        if (docs && Array.isArray(docs)) setSpecialists(docs);
+      });
+    }
+  }, [location.status, location.latitude, location.longitude]);
 
 const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [urgentAcknowledged, setUrgentAcknowledged] = useState(false);
@@ -240,10 +249,10 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
   // DEDICATED hospital bed count live stream (SSE)
   // Replaces previous 2-second polling with real-time push updates
   React.useEffect(() => {
-    if (currentScreen !== 'patient') return;
+    if (currentScreen === 'login' || currentScreen === 'landing') return;
     
     // Initial fetch to populate right away
-    fetchHospitalsApi().then((freshHospitals) => {
+    fetchHospitalsApi(location.latitude || undefined, location.longitude || undefined).then((freshHospitals) => {
       if (freshHospitals && Array.isArray(freshHospitals) && freshHospitals.length > 0) {
         setHospitals(prev => {
           const prevMap: Record<string, any> = {};
@@ -285,7 +294,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
     return () => {
       eventSource.close();
     };
-  }, [currentScreen]);
+  }, [currentScreen, location.latitude, location.longitude]);
 
   // Poll for emergency requests for both doctor and patient portal
   React.useEffect(() => {
@@ -293,7 +302,8 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
     const pollSOS = async () => {
       try {
         if (currentScreen === 'doctor') {
-          const requests = await fetchEmergencyRequestsApi();
+          const doctorHospId = currentDoctorProfile?.hospital_id || 'hsp-001';
+          const requests = await fetchEmergencyRequestsApi(doctorHospId);
           if (requests && requests.length > 0) {
             const active = requests.find((r: any) => 
               r.status !== 'RESOLVED' && r.status !== 'DISCHARGED'
@@ -315,7 +325,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
                     gender,
                     complaint: active.complaint,
                     hospitalId: active.hospital_id || 'hsp-001',
-                    hospitalName: 'CityCare Hospital (HSP-001)',
+                    hospitalName: 'Morepen Clinic (HSP-001)',
                     bedNo: active.allocatedBed || (newStatus === 'redirected' ? 'ER Bed #08' : 'ER Bed #04'),
                     status: newStatus,
                     redirectedHospitalId: active.redirectedHospitalId,
@@ -358,7 +368,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
                   gender: prev?.gender || 'Female',
                   complaint: active.complaint,
                   hospitalId: active.hospital_id || prev?.hospitalId || 'hsp-001',
-                  hospitalName: prev?.hospitalName || 'CityCare Hospital (HSP-001)',
+                  hospitalName: prev?.hospitalName || 'Morepen Clinic (HSP-001)',
                   bedNo: active.allocatedBed || (newStatus === 'redirected' ? 'ER Bed #08' : 'ER Bed #04'),
                   status: newStatus,
                   redirectedHospitalId: active.redirectedHospitalId,
@@ -380,7 +390,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [currentScreen, currentPatientProfile?.id, activeSos?.id, activeSos?.status]);
+  }, [currentScreen, currentPatientProfile?.id, activeSos?.id, activeSos?.status, currentDoctorProfile?.hospital_id]);
 
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -396,10 +406,10 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
   React.useEffect(() => {
     if (currentScreen === 'patient' || currentScreen === 'doctor') {
       fetchAppointmentsApi().then((apts) => {
-        if (apts && apts.length > 0) setAppointments(apts);
+        if (apts) setAppointments(apts);
       });
       fetchPatientsApi().then((pts) => {
-        if (pts && pts.length > 0) setPatients(pts);
+        if (pts) setPatients(pts);
       });
       if (currentScreen === 'patient') {
         fetchPatientProfileApi().then((prof) => {
@@ -445,7 +455,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
     );
 
     // Get patient location string (or fallback if profile has address or default Delhi/NCR location)
-    let patientLoc = 'B-42, Sector 62, Noida, Uttar Pradesh 201309';
+    let patientLoc = 'Location Unavailable';
     if (currentPatientProfile?.history && currentPatientProfile.history.includes('Address:')) {
       const match = currentPatientProfile.history.match(/Address:\s*([^.]+)/);
       if (match && match[1]) patientLoc = match[1].trim();
@@ -474,9 +484,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
 
     const triggerSOSWithCoords = (lat?: number, lng?: number) => {
       const locStr = (lat && lng) ? `GPS: ${lat.toFixed(4)}, ${lng.toFixed(4)} (${patientLoc})` : patientLoc;
-      const actualLat = lat || defaultLat;
-      const actualLng = lng || defaultLng;
-      const dynamicMapsLink = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(chosenHosp.address || chosenHosp.name)}&origin=${actualLat},${actualLng}&travelmode=driving&dir_action=navigate`;
+      const dynamicMapsLink = (lat && lng) ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(chosenHosp.address || chosenHosp.name)}&origin=${lat},${lng}&travelmode=driving&dir_action=navigate` : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(chosenHosp.address || chosenHosp.name)}&travelmode=driving&dir_action=navigate`;
 
       triggerEmergencySosApi({
         mode,
@@ -487,8 +495,8 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
         age_gender: `${activeAge} / ${activeGender}`,
         medical_info: activeMedInfo,
         patient_location: locStr,
-        patient_latitude: actualLat,
-        patient_longitude: actualLng,
+        patient_latitude: lat,
+        patient_longitude: lng,
       }).then((created) => {
         if (created && created.id) {
           setActiveSos((prev) => (prev ? {
@@ -500,8 +508,8 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
             ambulanceType: created.ambulanceType || 'ALS (Advanced Life Support)',
             patientLocation: created.patientLocation || locStr,
             mapsLink: created.mapsLink || dynamicMapsLink,
-            patientLatitude: actualLat,
-            patientLongitude: actualLng,
+            patientLatitude: lat,
+            patientLongitude: lng,
           } : prev));
         }
       }).catch((err) => {
@@ -512,11 +520,15 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => triggerSOSWithCoords(pos.coords.latitude, pos.coords.longitude),
-        () => triggerSOSWithCoords(defaultLat, defaultLng),
+        () => {
+          showToast('Location unavailable - please update manually.');
+          triggerSOSWithCoords();
+        },
         { timeout: 3000 }
       );
     } else {
-      triggerSOSWithCoords(defaultLat, defaultLng);
+      showToast('Location unavailable - please update manually.');
+      triggerSOSWithCoords();
     }
 
     const newDoctorNotif: NotificationItem = {
@@ -802,6 +814,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
     try {
       await createAppointmentApi({
         doctor_id: specialist.id || 'doc-001',
+        patient_id: currentPatientProfile?.id,
         date,
         time,
         modality,
@@ -812,11 +825,12 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
         setAppointments(freshApts);
       }
       showToast(`Appointment booked with ${specialist.name}!`);
+      setPatientTab('book');
     } catch (err: any) {
       console.error('Patient booking error:', err);
-      showToast('Appointment booked in schedule');
+      showToast(err.message || 'Failed to book appointment.');
+      throw err;
     }
-    setPatientTab('book');
   };
 
   const handleStartConsultation = async (p: Patient) => {
@@ -848,6 +862,14 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
     setActiveConsultationApt(apt);
   };
 
+  const handleRefreshHospitals = React.useCallback(async (lat: number, lng: number) => {
+    const freshHospitals = await fetchHospitalsApi(lat, lng);
+    if (freshHospitals && Array.isArray(freshHospitals)) {
+      setHospitals(freshHospitals);
+    }
+  }, []);
+
+
   if (isAuthInitializing) {
     return (
       <div className="min-h-screen bg-[#006C4C]/5 flex flex-col items-center justify-center p-6 text-center">
@@ -856,6 +878,8 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
       </div>
     );
   }
+
+
 
   return (
     <div className="min-h-screen bg-background text-on-surface flex flex-col font-body selection:bg-primary-container selection:text-on-primary-container">
@@ -877,6 +901,8 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
         <PatientRegistrationWizard
           onCompletePatientRegistration={(userName) => {
             setCurrentScreen('patient');
+            localStorage.setItem('userRole', 'patient');
+            window.location.hash = 'patient';
             fetchPatientProfileApi().then((prof) => {
               if (prof) setCurrentPatientProfile(prof);
             });
@@ -891,6 +917,8 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
         <DoctorRegistrationWizard
           onCompleteDoctorRegistration={(doctorName) => {
             setCurrentScreen('doctor');
+            localStorage.setItem('userRole', 'doctor');
+            window.location.hash = 'doctor';
             fetchDoctorProfileApi().then((prof) => {
               if (prof) setCurrentDoctorProfile(prof);
             });
@@ -1020,6 +1048,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
             onAcceptEmergency={handleAcceptEmergencyIntake}
             activeSos={activeSos}
             hospitals={hospitals}
+            currentDoctorHospitalId={currentDoctorProfile?.hospital_id}
             onAcceptEmergencyIntake={handleAcceptEmergencyIntake}
             onRedirectEmergencyPatient={handleRedirectPatientEmergency}
             onResolveEmergency={handleResolveEmergency}
@@ -1122,6 +1151,7 @@ const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_N
             onTriggerSOS={handleTriggerPatientSOS}
             onResetSOS={handleResetSOS}
             patientProfile={currentPatientProfile}
+            onRefreshHospitals={handleRefreshHospitals}
             showRequestAdmissionModal={showRequestAdmissionModal}
             onCloseRequestAdmissionModal={() => setShowRequestAdmissionModal(false)}
             onSubmitAdmissionRequest={handleSubmitAdmissionRequest}

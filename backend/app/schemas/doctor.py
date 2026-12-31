@@ -3,6 +3,7 @@ from typing import Optional, Literal
 
 class DoctorBase(BaseModel):
     id: str
+    hospital_id: Optional[str] = None
     doctorCode: str
     name: str
     specialization: str

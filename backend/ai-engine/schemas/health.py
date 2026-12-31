@@ -35,8 +35,10 @@ class HealthAssessment(BaseModel):
 
     immediate_guidance: List[str] = Field(default_factory=list)
 
+    domain: Literal["MEDICAL", "NON_MEDICAL", "INFORMATIONAL", "UNCLEAR"]
+    confidence: float
+
     event_type: Optional[str] = None
-    input_intent: Optional[Literal["MEDICAL", "NON_MEDICAL"]] = None
     subject: Optional[str] = None
     current_event: Optional[bool] = None
 

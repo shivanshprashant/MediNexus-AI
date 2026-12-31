@@ -12,6 +12,8 @@ export const DoctorRegistrationWizard: React.FC<DoctorRegistrationWizardProps> =
   onNavigateScreen,
 }) => {
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form States - Doctor Profile
   const [fullName, setFullName] = useState('');
@@ -22,14 +24,14 @@ export const DoctorRegistrationWizard: React.FC<DoctorRegistrationWizardProps> =
   const [gender, setGender] = useState<'Male' | 'Female' | 'Other'>('Male');
 
   // Specialization & Education
-  const [specialization, setSpecialization] = useState('Cardiology');
+  const [specialization, setSpecialization] = useState('');
   const [qualification, setQualification] = useState('');
   const [experienceYears, setExperienceYears] = useState<number>(0);
 
   // Hospital & Shift Allocation
-  const [hospitalName, setHospitalName] = useState('CityCare Hospital (HSP-001)');
-  const [department, setDepartment] = useState('Cardiology & Vascular Medicine');
-  const [shiftSchedule, setShiftSchedule] = useState('Morning Shift (08:00 AM - 04:00 PM)');
+  const [hospitalName, setHospitalName] = useState('');
+  const [department, setDepartment] = useState('');
+  const [shiftSchedule, setShiftSchedule] = useState('');
   const [isEmergencyOnCall, setIsEmergencyOnCall] = useState(true);
 
   const specializations = [
@@ -77,6 +79,8 @@ export const DoctorRegistrationWizard: React.FC<DoctorRegistrationWizardProps> =
   };
 
 const handleFinalSubmit = async () => {
+    setIsSubmitting(true);
+    setErrorMsg(null);
     try {
       await registerDoctorApi({
         full_name: fullName,
@@ -87,15 +91,17 @@ const handleFinalSubmit = async () => {
         specialization: specialization,
         qualification: qualification,
         experience_years: experienceYears,
-        hospital_id: 'hsp-001',
-        department_id: 'dept-cardio',
+        hospital_code: hospitalName,
+        department_id: department || undefined,
         license: medicalRegId,
         shift: shiftSchedule,
       });
       onCompleteDoctorRegistration(fullName);
-    } catch (err) {
-      console.warn('Doctor registration API fallback:', err);
-      onCompleteDoctorRegistration(fullName);
+    } catch (err: any) {
+      console.warn('Doctor registration API error:', err);
+      setErrorMsg(err.message || 'Registration failed. The email might already be registered.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -176,6 +182,11 @@ const handleFinalSubmit = async () => {
 
         {/* Form Body Container */}
         <form onSubmit={handleNextOrSubmit} className="bg-surface-container-lowest border border-outline-variant/40 rounded-2xl p-5 shadow-2xs space-y-5">
+          {errorMsg && (
+            <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm border border-red-200 mb-4 font-semibold">
+              {errorMsg}
+            </div>
+          )}
           {/* STEP 1: Basic Credentials */}
           {currentStep === 1 && (
             <div className="space-y-4 animate-in fade-in duration-200">
@@ -495,10 +506,11 @@ const handleFinalSubmit = async () => {
             ) : (
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
+                disabled={isSubmitting}
+                className="w-full py-3 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[18px]">verified</span>
-                <span>Complete Registration & Open Station</span>
+                <span>{isSubmitting ? 'Registering...' : 'Complete Registration & Open Station'}</span>
               </button>
             )}
           </div>

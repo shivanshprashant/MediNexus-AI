@@ -321,9 +321,8 @@ def assess_patient(payload: PatientAssessmentRequest):
             request_id=req_id
         )
 
-        # Step 2: Emergency Safety Layer validation & normalization
         t_safety_start = time.perf_counter()
-        validated_assessment = validate_emergency_assessment(raw_assessment, request_id=req_id)
+        validated_assessment = validate_emergency_assessment(raw_assessment, text=input_text, request_id=req_id)
         t_safety_end = time.perf_counter()
         safety_time = t_safety_end - t_safety_start
 
@@ -412,10 +411,10 @@ def assess_patient(payload: PatientAssessmentRequest):
                 "immediate_guidance": validated_assessment.immediate_guidance,
                 "recommended_action": validated_assessment.recommended_action,
                 "reason": validated_assessment.reason,
-                "recommended_hospital": top_hosp.get("name") if top_hosp else "CityCare Hospital (HSP-001)",
-                "distance": top_hosp.get("dist") if top_hosp else "1.8 km",
-                "available_beds": top_hosp.get("vacantBeds") if top_hosp else 5,
-                "doctors_on_duty": top_hosp.get("doctors_on_duty") if top_hosp else 4
+                "recommended_hospital": top_hosp.get("name") if top_hosp else "No suitable local facility available",
+                "distance": top_hosp.get("dist") if top_hosp else "N/A",
+                "available_beds": top_hosp.get("vacantBeds") if top_hosp else 0,
+                "doctors_on_duty": top_hosp.get("doctors_on_duty") if top_hosp else 0
             }
             EMERGENCY_EVENTS.insert(0, emergency_evt)
 

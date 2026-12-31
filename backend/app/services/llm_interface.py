@@ -22,9 +22,9 @@ import os
 
 AI_ENGINE_URL = os.getenv("AI_ENGINE_URL", "http://localhost:8080")
 
-# ═══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 # CLINICAL KNOWLEDGE BASE
-# ═══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 # Red-flag symptoms that ALWAYS trigger EMERGENCY regardless of modifiers
 IMMEDIATE_LIFE_THREATS: List[str] = [
@@ -39,7 +39,7 @@ IMMEDIATE_LIFE_THREATS: List[str] = [
     "chemical exposure", "poisoning", "poison", "collapsed", "collapse", "unresponsive",
 ]
 
-# High-risk acute symptoms → HIGH severity (need urgent evaluation)
+# High-risk acute symptoms â†’ HIGH severity (need urgent evaluation)
 ACUTE_HIGH_RISK: List[Tuple[str, str]] = [
     # (keyword, associated department)
     ("crushing chest pain", "Emergency Medicine"),
@@ -102,7 +102,7 @@ ACUTE_HIGH_RISK: List[Tuple[str, str]] = [
     ("impaled", "Emergency Medicine"),
 ]
 
-# Moderate-risk symptoms → MODERATE severity
+# Moderate-risk symptoms â†’ MODERATE severity
 MODERATE_SYMPTOMS: List[Tuple[str, str]] = [
     ("persistent fever", "General Medicine"),
     ("fever", "General Medicine"),
@@ -140,7 +140,7 @@ MODERATE_SYMPTOMS: List[Tuple[str, str]] = [
     ("hypertensive", "Cardiology"),
 ]
 
-# Low-risk / routine symptoms → LOW severity
+# Low-risk / routine symptoms â†’ LOW severity
 ROUTINE_SYMPTOMS: List[Tuple[str, str]] = [
     ("mild headache", "General Medicine"),
     ("headache", "General Medicine"),
@@ -206,7 +206,7 @@ ROUTINE_SYMPTOMS: List[Tuple[str, str]] = [
     ("routine check", "General Medicine"),
 ]
 
-# Severity DOWNGRADE modifiers — when these appear, reduce severity
+# Severity DOWNGRADE modifiers â€” when these appear, reduce severity
 MILD_MODIFIERS: List[str] = [
     "mild", "slight", "little", "minor", "a bit", "somewhat",
     "occasional", "sometimes", "once in a while", "intermittent",
@@ -218,7 +218,7 @@ MILD_MODIFIERS: List[str] = [
     "not severe", "not that bad", "tolerable", "manageable",
 ]
 
-# Severity UPGRADE modifiers — when these appear, increase severity
+# Severity UPGRADE modifiers â€” when these appear, increase severity
 SEVERE_MODIFIERS: List[str] = [
     "severe", "extreme", "excruciating", "unbearable", "worst",
     "intense", "agonizing", "terrible", "horrible", "very bad",
@@ -291,9 +291,9 @@ SPECIFIC_GUIDANCE = {
     ]
 }
 
-# ═══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 # SCORING ENGINE
-# ═══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 def _score_symptoms(text: str) -> Dict[str, Any]:
     """
@@ -306,10 +306,10 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
       - Final classification via threshold bands
       
     Score bands:
-      0-25:  LOW      → Routine care
-      26-50: MODERATE → Schedule appointment within 24-48h
-      51-75: HIGH     → Urgent evaluation needed today
-      76+:   EMERGENCY → Immediate ER / call 112
+      0-25:  LOW      â†’ Routine care
+      26-50: MODERATE â†’ Schedule appointment within 24-48h
+      51-75: HIGH     â†’ Urgent evaluation needed today
+      76+:   EMERGENCY â†’ Immediate ER / call 112
     """
     text_lower = text.lower().strip()
     
@@ -319,7 +319,7 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
     reasons: List[str] = []
     guidance: List[str] = []
     
-    # ── Phase 1: Check for immediate life threats ──
+    # â”€â”€ Phase 1: Check for immediate life threats â”€â”€
     for threat in IMMEDIATE_LIFE_THREATS:
         if threat in text_lower:
             return {
@@ -338,7 +338,7 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
                 "emergency": True,
             }
     
-    # ── Phase 2: Score from HIGH-risk symptoms ──
+    # â”€â”€ Phase 2: Score from HIGH-risk symptoms â”€â”€
     for symptom, dept in ACUTE_HIGH_RISK:
         if symptom in text_lower:
             score = max(score, 70)
@@ -346,7 +346,7 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
             matched_symptoms.append(symptom)
             reasons.append(f"Acute high-risk symptom: {symptom}")
     
-    # ── Phase 3: Score from MODERATE symptoms ──
+    # â”€â”€ Phase 3: Score from MODERATE symptoms â”€â”€
     for symptom, dept in MODERATE_SYMPTOMS:
         if symptom in text_lower:
             if score < 50:
@@ -355,7 +355,7 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
             matched_symptoms.append(symptom)
             reasons.append(f"Moderate clinical indicator: {symptom}")
     
-    # ── Phase 4: Score from ROUTINE symptoms ──
+    # â”€â”€ Phase 4: Score from ROUTINE symptoms â”€â”€
     for symptom, dept in ROUTINE_SYMPTOMS:
         if symptom in text_lower:
             if score < 30:
@@ -364,7 +364,7 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
             matched_symptoms.append(symptom)
             reasons.append(f"Routine symptom: {symptom}")
     
-    # ── Phase 5: Apply severity modifiers ──
+    # â”€â”€ Phase 5: Apply severity modifiers â”€â”€
     mild_modifier_count = sum(1 for m in MILD_MODIFIERS if m in text_lower)
     severe_modifier_count = sum(1 for m in SEVERE_MODIFIERS if m in text_lower)
     
@@ -380,7 +380,7 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
         score = min(100, score + increase)
         reasons.append(f"Severity increased by {severe_modifier_count} severe modifier(s): +{increase} points")
     
-    # ── Phase 6: Special case — chest/heart with exertional context ──
+    # â”€â”€ Phase 6: Special case â€” chest/heart with exertional context â”€â”€
     # "Mild tightness in chest after climbing stairs" should be ROUTINE
     has_chest = any(kw in text_lower for kw in ["chest", "heart"])
     has_exertional = any(kw in text_lower for kw in [
@@ -398,13 +398,13 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
     ])
     
     if has_chest and has_exertional and has_mild and not has_acute_cardiac:
-        # This is classic exertional discomfort — not an emergency
+        # This is classic exertional discomfort â€” not an emergency
         score = min(score, 20)  # Cap at LOW/Routine
         matched_department = "General Medicine"
-        reasons.append("Exertional chest discomfort without acute cardiac red flags → classified as routine")
+        reasons.append("Exertional chest discomfort without acute cardiac red flags â†’ classified as routine")
         guidance = [
             "Rest in a comfortable position",
-            "This is likely exertional discomfort — common after physical activity",
+            "This is likely exertional discomfort â€” common after physical activity",
             "Stay hydrated and monitor symptoms",
             "If tightness doesn't subside within 15-20 minutes of rest, consult a doctor",
             "Schedule a routine cardiac check-up for peace of mind",
@@ -412,15 +412,15 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
     elif has_chest and has_acute_cardiac:
         score = max(score, 80)
         matched_department = "Emergency Medicine"
-        reasons.append("Chest symptoms with acute cardiac red flags → elevated to EMERGENCY")
+        reasons.append("Chest symptoms with acute cardiac red flags â†’ elevated to EMERGENCY")
         guidance = [
             "Call emergency services (112) immediately",
             "Chew an aspirin if available and not allergic",
-            "Do NOT lie flat — sit upright or recline slightly",
+            "Do NOT lie flat â€” sit upright or recline slightly",
             "Loosen any tight clothing",
         ]
     
-    # ── Phase 7: If nothing matched at all, assign baseline ──
+    # â”€â”€ Phase 7: If nothing matched at all, assign baseline â”€â”€
     if not matched_symptoms:
         # Check if the text has any medical-sounding words
         medical_hints = any(kw in text_lower for kw in [
@@ -435,9 +435,9 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
             reasons.append("General medical complaint detected")
         else:
             score = 10
-            reasons.append("Symptom description unclear — defaulting to routine evaluation")
+            reasons.append("Symptom description unclear â€” defaulting to routine evaluation")
     
-    # ── Phase 8: Assign Specific Guidance based on keywords ──
+    # â”€â”€ Phase 8: Assign Specific Guidance based on keywords â”€â”€
     if not guidance:
         # Prevent naive substring matches. Use regex word boundaries.
         import re
@@ -459,7 +459,7 @@ def _score_symptoms(text: str) -> Dict[str, Any]:
         elif any(kw in text_lower for kw in ["cut", "scratch", "graze", "scrape"]):
             guidance = SPECIFIC_GUIDANCE["minor_cut"]
     
-    # ── Phase 9: Classification and fallback guidance ──
+    # â”€â”€ Phase 9: Classification and fallback guidance â”€â”€
     if score >= 76:
         severity = "EMERGENCY"
         level = "Emergency"
@@ -501,7 +501,7 @@ def _build_recommendation(scoring: Dict[str, Any], symptom_text: str) -> str:
     
     if level == "Emergency":
         return (
-            f"⚠️ CRITICAL: Immediate emergency evaluation required. "
+            f"âš ï¸ CRITICAL: Immediate emergency evaluation required. "
             f"Recommended department: {dept}. "
             f"Call emergency services (112) or proceed to the nearest ER immediately. "
             f"Do not attempt to drive yourself."
@@ -550,13 +550,13 @@ def _build_ai_summary(scoring: Dict[str, Any], symptom_text: str) -> str:
     )
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 # MAIN INTERFACE
-# ═══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 async def analyze_symptom_with_llm(symptom_text: str, patient_medical_context: Dict[str, Any] = None) -> Dict[str, Any]:
     """
-    LLM Service Interface Boundary — proxies to the AI Engine at port 8080.
+    LLM Service Interface Boundary â€” proxies to the AI Engine at port 8080.
     Falls back to the built-in multi-factor clinical scoring engine if AI engine is unreachable.
 
     Contract Parameters:
@@ -596,21 +596,26 @@ async def analyze_symptom_with_llm(symptom_text: str, patient_medical_context: D
                 rec = assessment.get("recommended_action") or assessment.get("reason") or pathway.get("next_step", "")
                 if not rec:
                     rec = "Clinical evaluation recommended. Follow up with your healthcare provider."
-
-                top_hosp = hospitals[0] if hospitals else None
-                if top_hosp:
-                    rec += f" Nearest recommended: {top_hosp.get('name', '')} ({top_hosp.get('dist', '')} away, {top_hosp.get('vacantBeds', '?')} beds available)."
-
                 logger.info(f"AI Engine responded: severity={severity}, level={level}")
+                is_emergency = assessment.get("emergency", False)
+                if is_emergency and severity == "LOW":
+                    severity = "EMERGENCY"
+                    level = "Emergency"
+
                 return {
                     "severity": severity,
                     "level": level,
                     "recommendation": rec,
-                    "emergency": assessment.get("emergency", False),
+                    "emergency": is_emergency,
                     "required_care": assessment.get("department", "General Medicine"),
                     "ai_summary": assessment.get("reason", "AI triage complete."),
                     "event_type": assessment.get("event_type"),
-                    "input_intent": assessment.get("input_intent"),
+                    "input_intent": (
+                        assessment.get("domain")
+                        or data.get("domain")
+                        or assessment.get("input_intent")
+                        or ("NON_MEDICAL" if "non-health" in str(assessment.get("reason", "")).lower() or "non-medical" in str(assessment.get("reason", "")).lower() or "no medical" in str(assessment.get("reason", "")).lower() else None)
+                    ),
                     "subject": assessment.get("subject"),
                     "current_event": assessment.get("current_event"),
                     "next_step": assessment.get("next_step"),
@@ -632,26 +637,26 @@ async def analyze_symptom_with_llm(symptom_text: str, patient_medical_context: D
     except Exception as e:
         logger.error(f"NVIDIA NIM service call failed: {e}. Using built-in clinical scoring engine.")
 
-    # 3. PHASE 20: EXPLICIT AI FAILURE HANDLING
-    # If we reached here, the AI engine is unreachable or failed.
-    # We must NOT silently produce LOW, General Medicine, or Routine appointment.
-    # We must use an explicit safe fallback/error state.
+    logger.warning("AI Engine failed or is unavailable. Executing internal clinical scoring engine fallback.")
     
-    logger.warning("AI Engine failed or is unavailable. Executing explicit safe fallback (Phase 20).")
+    scoring = _score_symptoms(symptom_text)
+    recommendation = _build_recommendation(scoring, symptom_text)
+    ai_summary = _build_ai_summary(scoring, symptom_text)
     
+    # We prepend a warning to let the user know we are on fallback
+    final_recommendation = f"âš ï¸ (Local Assessment) {recommendation}"
+    final_ai_summary = f"(Local Engine) {ai_summary}"
+
     return {
-        "severity": "HIGH",
-        "level": "Urgent",
-        "recommendation": "⚠️ MediNexus AI Engine is currently unavailable. We cannot safely assess your symptoms at this time. If this is an emergency, please call your local emergency number or proceed to the nearest emergency room immediately.",
-        "emergency": False,
-        "required_care": "Emergency Medicine",
-        "ai_summary": "⚠️ SYSTEM OFFLINE: The clinical AI reasoning engine failed to process the request. Safe fallback triggered.",
+        "severity": scoring["severity"],
+        "level": scoring["level"],
+        "recommendation": final_recommendation,
+        "emergency": scoring["level"] == "Emergency",
+        "required_care": scoring["department"],
+        "ai_summary": final_ai_summary,
         "input_intent": "MEDICAL",
-        "next_step": "URGENT_IN_PERSON",
+        "next_step": "URGENT_IN_PERSON" if scoring["level"] in ["Emergency", "Urgent"] else "ROUTINE_APPOINTMENT",
         "consultation_mode": "IN_PERSON",
-        "immediate_guidance": [
-            "AI assessment is currently offline.",
-            "If you are experiencing a life-threatening emergency, call emergency services immediately.",
-            "Do not wait for this system to come back online."
-        ],
+        "immediate_guidance": scoring["guidance"],
     }
+

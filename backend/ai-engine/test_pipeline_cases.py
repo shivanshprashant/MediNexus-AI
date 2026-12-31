@@ -3,7 +3,7 @@ import json
 import time
 
 cases = [
-    "I'm having severe chest pain.",
+    "I'm having severe chest pain.", "I am not able to breathe.", "I am getting blood from my nose.",
     "My father is unconscious.",
     "My pregnant wife is having immense/severe pain.",
     "My pregnant wife is having immense pain.",

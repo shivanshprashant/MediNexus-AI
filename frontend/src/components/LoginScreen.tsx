@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { UserRole } from '../types';
-import { registerHospitalApi } from '../services/api';
+import { registerHospitalApi, loginUser } from '../services/api';
 
 interface LoginScreenProps {
   onLoginSuccess: (role: 'doctor' | 'patient' | 'hospital_admin', userName: string) => void;
@@ -16,22 +16,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [showAdminPwd, setShowAdminPwd] = useState(false);
 
   // Form states
-  const [doctorName, setDoctorName] = useState('Dr. Shiv Gupta');
-  const [doctorNpi, setDoctorNpi] = useState('MCI-948102-DL');
-  const [doctorSpecialty, setDoctorSpecialty] = useState('cardiology');
-  const [doctorPassword, setDoctorPassword] = useState('••••••••••••');
+  const [doctorName, setDoctorName] = useState('');
+  const [doctorNpi, setDoctorNpi] = useState('');
+  const [doctorSpecialty, setDoctorSpecialty] = useState('');
+  const [doctorPassword, setDoctorPassword] = useState('');
 
-  const [patientName, setPatientName] = useState('Ananya Sharma');
-  const [patientPhone, setPatientPhone] = useState('+91 98192 83104');
-  const [patientAge, setPatientAge] = useState('29');
-  const [patientBloodGroup, setPatientBloodGroup] = useState('O+');
-  const [patientPassword, setPatientPassword] = useState('••••••••');
+  const [patientName, setPatientName] = useState('');
+  const [patientPhone, setPatientPhone] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [patientBloodGroup, setPatientBloodGroup] = useState('');
+  const [patientPassword, setPatientPassword] = useState('');
 
   // Admin form state
-  const [adminName, setAdminName] = useState('Admin Rajesh Sharma');
-  const [adminHospitalCode, setAdminHospitalCode] = useState('HSP-001');
-  const [adminEmail, setAdminEmail] = useState('admin@citycare.org');
-  const [adminPassword, setAdminPassword] = useState('••••••••••••');
+  const [adminName, setAdminName] = useState('');
+  const [adminHospitalCode, setAdminHospitalCode] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
 
   const [authProgress, setAuthProgress] = useState(false);
 
@@ -48,14 +48,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     }, 1100);
   };
 
-  const handleDoctorSubmit = (e: React.FormEvent) => {
+  const handleDoctorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    startAuthSimulation('doctor', doctorName);
+    setPendingRole('doctor');
+    setStep('authenticating');
+    setAuthProgress(false);
+    try {
+      await loginUser({ email: doctorName, password: doctorPassword, role: 'doctor' });
+      setAuthProgress(true);
+      setTimeout(() => {
+        onLoginSuccess('doctor', doctorName);
+      }, 500);
+    } catch (err) {
+      alert("Doctor login failed. Please check your credentials.");
+      setStep('doctor-form');
+    }
   };
 
-  const handlePatientSubmit = (e: React.FormEvent) => {
+  const handlePatientSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    startAuthSimulation('patient', patientName);
+    setPendingRole('patient');
+    setStep('authenticating');
+    setAuthProgress(false);
+    try {
+      await loginUser({ email: patientName, password: patientPassword, role: 'patient' });
+      setAuthProgress(true);
+      setTimeout(() => {
+        onLoginSuccess('patient', patientName);
+      }, 500);
+    } catch (err) {
+      alert("Patient login failed. Please check your credentials.");
+      setStep('patient-form');
+    }
   };
 
   const handleAdminSubmit = async (e: React.FormEvent) => {
@@ -224,7 +248,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
                   className="w-full text-sm rounded-xl border border-[#2f5c4e] focus:border-[#4edea3] bg-[#142d26] text-white py-2.5 px-3 outline-none"
-                  placeholder="admin@citycare.org"
+                  placeholder="admin@morepen.clinic"
                 />
               </div>
 
@@ -375,7 +399,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
                   className="w-full text-sm rounded-xl border border-gray-200 focus:border-[#2d8a66] focus:ring-1 focus:ring-[#2d8a66] bg-[#fbfdfa] text-gray-900 py-2.5 px-3 outline-none"
-                  placeholder="Ananya Sharma"
+                  placeholder="Shivansh Prashant"
                 />
               </div>
 

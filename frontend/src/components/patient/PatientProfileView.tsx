@@ -32,7 +32,7 @@ export const PatientProfileView: React.FC<PatientProfileViewProps> = ({
 
   // Profile State
   const [profile, setProfile] = useState({
-    name: 'Ananya Sharma',
+    name: 'Shivansh Prashant',
     age: '29',
     dob: '',
     gender: 'Female',
@@ -60,7 +60,7 @@ export const PatientProfileView: React.FC<PatientProfileViewProps> = ({
     if (!data) return;
     const extractedCity = parseCityFromHistory(data.history);
     const newProf = {
-      name: data.name || 'Ananya Sharma',
+      name: data.name || 'Shivansh Prashant',
       age: data.age ? String(data.age) : '29',
       dob: data.dob || '',
       gender: data.gender || 'Female',

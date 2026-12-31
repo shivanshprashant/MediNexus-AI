@@ -8,41 +8,7 @@ from sse_starlette.sse import EventSourceResponse
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
-DEMO_NOTIFICATIONS: List[NotificationItemSchema] = [
-    NotificationItemSchema(
-        id="notif-001",
-        title="🚨 New Emergency Request P-102",
-        desc="Hospital emergency request P-102 requires immediate attention. Chest pain & acute distress.",
-        time="2 min ago",
-        type="EMERGENCY",
-        unread=True,
-        category="urgent",
-        summary="Emergency intake required for chest pain",
-        content="Patient P-102 (58M) presented with acute chest discomfort."
-    ),
-    NotificationItemSchema(
-        id="notif-002",
-        title="Doctor Duty Update",
-        desc="Dr. Sharma is now ON DUTY in Emergency Medicine department.",
-        time="8 min ago",
-        type="STAFF",
-        unread=True,
-        category="alert-log",
-        summary="Dr. Sharma checked ON DUTY",
-        content="Shift: Morning (08:00 - 16:00)"
-    ),
-    NotificationItemSchema(
-        id="notif-003",
-        title="Emergency Request P-204 Accepted",
-        desc="Request P-204 accepted. CCU Bed #04 assigned to Cardiology intake.",
-        time="12 min ago",
-        type="SYSTEM",
-        unread=False,
-        category="appointment",
-        summary="Bed #04 assigned",
-        content="Intake completed for patient P-204"
-    )
-]
+DEMO_NOTIFICATIONS: List[NotificationItemSchema] = []
 
 @router.get("", response_model=List[NotificationItemSchema])
 async def list_notifications(

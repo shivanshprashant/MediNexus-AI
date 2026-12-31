@@ -1,4 +1,4 @@
-export const API_BASE_URL = typeof window !== 'undefined' ? `http://${window.location.hostname}:8000/api` : 'http://127.0.0.1:8000/api';
+export const API_BASE_URL = '/api';
 
 export function getAuthToken(): string | null {
   if (typeof window !== 'undefined') {
@@ -176,9 +176,15 @@ export async function uploadDoctorPhotoApi(file: File) {
   return await res.json();
 }
 
-export async function fetchDoctorsApi(hospital_id: string = 'hsp-001') {
+export async function fetchDoctorsApi(hospital_id?: string, lat?: number, lng?: number) {
   try {
-    const res = await fetch(`${API_BASE_URL}/doctors?hospital_id=${hospital_id}`, { headers: getHeaders() });
+    const params = new URLSearchParams();
+    if (hospital_id) params.append('hospital_id', hospital_id);
+    if (lat !== undefined && lng !== undefined) {
+      params.append('lat', lat.toString());
+      params.append('lng', lng.toString());
+    }
+    const res = await fetch(`${API_BASE_URL}/doctors?${params.toString()}`, { headers: getHeaders() });
     if (!res.ok) throw new Error('Fetch doctors failed');
     return await res.json();
   } catch (err) {
@@ -276,13 +282,13 @@ export async function triggerEmergencySosApi(payload: {
   return await res.json();
 }
 
-export async function analyzeSymptomsApi(symptomText: string, medicalContext: string = '') {
+export async function analyzeSymptomsApi(symptomText: string, medicalContext: string = '', lat?: number, lng?: number) {
   const res = await fetch(`${API_BASE_URL}/ai/symptom-analysis`, {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify({
       symptom_text: symptomText,
-      medical_context: medicalContext,
+      medical_context: medicalContext, patient_latitude: lat, patient_longitude: lng,
     }),
   });
   if (!res.ok) throw new Error('Symptom analysis failed');
@@ -374,9 +380,13 @@ export async function takePatientUnderConsultancyApi(patientId: string) {
   return await res.json();
 }
 
-export async function fetchHospitalsApi() {
+export async function fetchHospitalsApi(lat?: number, lng?: number) {
   try {
-    const res = await fetch(`${API_BASE_URL}/hospitals?t=${Date.now()}`, { 
+    let url = `${API_BASE_URL}/hospitals?t=${Date.now()}`;
+    if (lat !== undefined && lng !== undefined) {
+      url += `&lat=${lat}&lng=${lng}`;
+    }
+    const res = await fetch(url, { 
       headers: getHeaders(),
       cache: 'no-store'
     });
@@ -563,3 +573,4 @@ export async function fetchActiveSosApi(patientId?: string, patientName?: string
     return null;
   }
 }
+

@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request
 from fastapi.responses import StreamingResponse
 from typing import List, Optional
 import asyncpg
+import requests
+import re
 from app.core.config import settings
 from app.core.database import get_db_pool
 from app.core.security import decode_access_token, hash_password
@@ -37,7 +39,7 @@ DEMO_HOSPITALS_SIMPLE = [
         "ambulancePhone": "+91 11 4910 2000",
         "vacantBeds": 8,
         "totalBeds": 20,
-        "erStatus": "LEVEL 1 TRAUMA • OPEN 24/7"
+        "erStatus": "LEVEL 1 TRAUMA â€¢ OPEN 24/7"
     }
 ]
 
@@ -160,8 +162,8 @@ async def build_detailed_hospital_response(conn: asyncpg.Connection, hospital_id
                 total_er_beds += b["total"]
                 avail_er_beds += b["available"]
 
-        # Fetch doctors for dept/hospital
-        docs = await conn.fetch("SELECT * FROM doctors WHERE hospital_id = $1 AND (department_id = $2 OR department_id IS NULL)", hospital_id, d["id"])
+        # Fetch doctors strictly for this department
+        docs = await conn.fetch("SELECT * FROM doctors WHERE hospital_id = $1 AND department_id = $2", hospital_id, d["id"])
         doc_schemas = [
             DepartmentDoctorSchema(
                 id=doc["id"],
@@ -333,13 +335,8 @@ async def list_nearby_hospitals(
                 dur_min = max(1, int(dist_km / 25 * 60))
                 dur_text = f"{dur_min} mins"
             else:
-                # No GPS provided — show a stable fallback estimate
-                import hashlib
-                dest_hash = int(hashlib.md5(dest_str.encode()).hexdigest()[:4], 16)
-                fallback_dist_m = 1500 + (dest_hash % 16500)
-                dist_km = fallback_dist_m / 1000
-                dist_text = f"{dist_km:.1f} km"
-                dur_text = f"{int(fallback_dist_m / 8.5 // 60)} mins"
+                dist_text = "Distance unknown"
+                dur_text = "Time unknown"
 
             results.append({
                 "schema": HospitalSimpleSchema(
@@ -354,7 +351,7 @@ async def list_nearby_hospitals(
                     ambulancePhone=r["ambulance_phone"] or r["phone"],
                     vacantBeds=vacant_b,
                     totalBeds=total_b,
-                    erStatus="LEVEL 1 TRAUMA • OPEN 24/7" if r["is_24x7_emergency"] else "GENERAL ER"
+                    erStatus="LEVEL 1 TRAUMA â€¢ OPEN 24/7" if r["is_24x7_emergency"] else "GENERAL ER"
                 ),
                 "dist_km": dist_km
             })
@@ -363,6 +360,34 @@ async def list_nearby_hospitals(
         results.sort(key=lambda x: x["dist_km"] if x["dist_km"] is not None else 99999)
         return [x["schema"] for x in results]
 
+@router.get("/resolve-map-link")
+def resolve_map_link(url: str):
+    try:
+        import requests
+        import re
+        response = requests.head(url, allow_redirects=True, timeout=5, headers={'User-Agent': 'Mozilla/5.0'})
+        final_url = response.url
+        
+        # Check if URL has @lat,lng
+        match = re.search(r'@(-?\d+\.\d+),(-?\d+\.\d+)', final_url)
+        if match:
+            return {"latitude": match.group(1), "longitude": match.group(2), "final_url": final_url}
+            
+        # Try fetching HTML and looking for meta tags if not found in URL
+        res = requests.get(final_url, timeout=5, headers={'User-Agent': 'Mozilla/5.0'})
+        
+        match = re.search(r'center=(-?\d+\.\d+)%2C(-?\d+\.\d+)', res.text)
+        if not match:
+            match = re.search(r'center=(-?\d+\.\d+),(-?\d+\.\d+)', res.text)
+        if not match:
+            match = re.search(r'll=(-?\d+\.\d+),(-?\d+\.\d+)', res.text)
+            
+        if match:
+            return {"latitude": match.group(1), "longitude": match.group(2), "final_url": final_url}
+            
+        return {"error": "Could not extract coordinates", "final_url": final_url}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/me", response_model=DetailedHospitalSchema)
 async def get_hospital_admin_details(
@@ -408,26 +433,45 @@ async def register_hospital(req: HospitalCreateSchema, pool: asyncpg.Pool = Depe
         req.establishedYear, req.employeeCount, req.description, req.address, req.city, req.state, req.pincode,
         req.adminName, req.adminEmail)
 
-        # Create default departments
-        dept_er_id = f"dept-{h_id}-er"
-        dept_cardio_id = f"dept-{h_id}-cardio"
-        dept_neuro_id = f"dept-{h_id}-neuro"
+        # Create custom or default departments
+        if req.departments and len(req.departments) > 0:
+            for dept in req.departments:
+                dept_id = f"dept-{h_id}-{uuid.uuid4().hex[:6]}"
+                await conn.execute("""
+                    INSERT INTO hospital_departments (id, hospital_id, code, name, description, contact_phone, is_24x7, has_emergency_support)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                """, dept_id, h_id, dept.code, dept.name, dept.description, dept.contactPhone, dept.is24x7, dept.hasEmergencySupport)
+                for bed in dept.beds:
+                    bed_id = f"b-{h_id}-{uuid.uuid4().hex[:6]}"
+                    await conn.execute("""
+                        INSERT INTO department_beds (id, department_id, bed_type, total, occupied, available, floor_ward)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7)
+                    """, bed_id, dept_id, bed.bedType, bed.total, bed.occupied, bed.available, bed.floorWard)
+                for doc in dept.doctors:
+                    doc_id = f"doc-{h_id}-{uuid.uuid4().hex[:6]}"
+                    await conn.execute("""
+                        INSERT INTO department_doctors (id, department_id, doctor_code, name, specialization, qualification, experience_years, contact_phone, email, shift, availability)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                    """, doc_id, dept_id, doc.doctorCode, doc.name, doc.specialization, doc.qualification, doc.experienceYears, doc.contactPhone, doc.email, doc.shift, doc.availability)
+        else:
+            dept_er_id = f"dept-{h_id}-er"
+            dept_cardio_id = f"dept-{h_id}-cardio"
+            dept_neuro_id = f"dept-{h_id}-neuro"
 
-        await conn.execute("""
-            INSERT INTO hospital_departments (id, hospital_id, code, name, description, contact_phone, is_24x7, has_emergency_support)
-            VALUES ($1, $2, 'ER-01', 'Emergency Medicine & Trauma', '24x7 Triage & Acute Trauma Bay', $3, TRUE, TRUE),
-                   ($4, $2, 'CARDIO-01', 'Cardiology & Vascular Medicine', 'Advanced Cardiac Care & CCU', $3, TRUE, TRUE),
-                   ($5, $2, 'NEURO-01', 'Neurology & Stroke Unit', 'Comprehensive Stroke & Neuro ICU', $3, TRUE, TRUE)
-        """, dept_er_id, h_id, req.emergencyPhone, dept_cardio_id, dept_neuro_id)
+            await conn.execute("""
+                INSERT INTO hospital_departments (id, hospital_id, code, name, description, contact_phone, is_24x7, has_emergency_support)
+                VALUES ($1, $2, 'ER-01', 'Emergency Medicine & Trauma', '24x7 Triage & Acute Trauma Bay', $3, TRUE, TRUE),
+                       ($4, $2, 'CARDIO-01', 'Cardiology & Vascular Medicine', 'Advanced Cardiac Care & CCU', $3, TRUE, TRUE),
+                       ($5, $2, 'NEURO-01', 'Neurology & Stroke Unit', 'Comprehensive Stroke & Neuro ICU', $3, TRUE, TRUE)
+            """, dept_er_id, h_id, req.emergencyPhone, dept_cardio_id, dept_neuro_id)
 
-        # Create default beds
-        await conn.execute("""
-            INSERT INTO department_beds (id, department_id, bed_type, total, occupied, available, floor_ward)
-            VALUES ($1, $2, 'Emergency Triage Beds', 12, 0, 12, 'ER Bay A'),
-                   ($3, $2, 'Trauma Resuscitation Beds', 8, 0, 8, 'Trauma Bay 1'),
-                   ($4, $5, 'Cardiac ICU Bed', 10, 0, 10, 'Cardiology Tower 3rd Floor'),
-                   ($6, $7, 'Neurology ICU Bed', 8, 0, 8, 'Neuro Wing 2nd Floor')
-        """, f"b-{h_id}-er-1", dept_er_id, f"b-{h_id}-er-2", f"b-{h_id}-cardio-1", dept_cardio_id, f"b-{h_id}-neuro-1", dept_neuro_id)
+            await conn.execute("""
+                INSERT INTO department_beds (id, department_id, bed_type, total, occupied, available, floor_ward)
+                VALUES ($1, $2, 'Emergency Triage Beds', 12, 0, 12, 'ER Bay A'),
+                       ($3, $2, 'Trauma Resuscitation Beds', 8, 0, 8, 'Trauma Bay 1'),
+                       ($4, $5, 'Cardiac ICU Bed', 10, 0, 10, 'Cardiology Tower 3rd Floor'),
+                       ($6, $7, 'Neurology ICU Bed', 8, 0, 8, 'Neuro Wing 2nd Floor')
+            """, f"b-{h_id}-er-1", dept_er_id, f"b-{h_id}-er-2", f"b-{h_id}-cardio-1", dept_cardio_id, f"b-{h_id}-neuro-1", dept_neuro_id)
 
         # Create Admin user
         admin_user_id = f"usr-admin-{h_id}"

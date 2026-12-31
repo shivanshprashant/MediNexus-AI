@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Patient, DoctorTab, Appointment } from '../../types';
 
 interface DoctorDashboardViewProps {
@@ -42,6 +42,12 @@ export const DoctorDashboardView: React.FC<DoctorDashboardViewProps> = ({
   const todayWaitingCount = appointments.filter((a) => a.status === 'TODAY' || a.status === 'WAITING').length;
   const completedCount = appointments.filter((a) => a.status === 'COMPLETED').length;
   const urgentCount = activeAppointments.filter((a) => a.status !== 'COMPLETED' && (a.reason?.toLowerCase().includes('chest') || a.reason?.toLowerCase().includes('urgent') || a.reason?.toLowerCase().includes('emergency'))).length;
+
+  const [currentTime, setCurrentTime] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const activeAdmissions = admissionRequests.filter((req: any) => req.status !== 'DISCHARGED');
   const dischargedAdmissions = admissionRequests.filter((req: any) => req.status === 'DISCHARGED').slice(0, 3);
@@ -117,15 +123,16 @@ export const DoctorDashboardView: React.FC<DoctorDashboardViewProps> = ({
                 {doctorTitle}
               </span>
               <span className="w-1 h-1 rounded-full bg-outline-variant"></span>
-              <span className="font-label-caps text-[11px] text-on-surface-variant font-semibold">
-                {doctorFacility}
+              <span className="font-label-caps text-[11px] text-on-surface-variant font-semibold flex items-center gap-1">
+                <span className="material-symbols-outlined text-[14px]">local_hospital</span>
+                Hospital: {doctorFacility}
               </span>
             </div>
             <h1 className="font-headline-md text-2xl font-bold text-on-surface tracking-tight">
               Good morning, {doctorName}
             </h1>
             <p className="font-body-md text-[13px] text-on-surface-variant">
-              Thursday, Oct 24 • {totalScheduledCount} Consultation{totalScheduledCount !== 1 ? 's' : ''} Scheduled
+              {currentTime.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} {currentTime.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' })} • {totalScheduledCount} Consultation{totalScheduledCount !== 1 ? 's' : ''} Scheduled
             </p>
           </div>
         </div>

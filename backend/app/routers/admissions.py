@@ -51,11 +51,11 @@ class AdmissionResponseSchema(BaseModel):
 DEMO_ADMISSIONS: List[dict] = [
     {
         "id": "adm-demo-001",
-        "patient_id": "p-demo-ananya",
+        "patient_id": "p-demo-shivansh",
         "hospital_id": "hsp-001",
         "department_id": "dept-cardio",
         "doctor_id": "doc-001",
-        "patient_name": "Ananya Sharma",
+        "patient_name": "Shivansh Prashant",
         "age_gender": "29 / Female",
         "mrn": "91-4820-5912-4091",
         "department_name": "Cardiology & Vascular Medicine",
@@ -109,8 +109,8 @@ async def create_admission_request(
         patient = None
         if user_id:
             patient = await conn.fetchrow("SELECT * FROM patients WHERE user_id = $1 OR id = $1", user_id)
-            if not patient and user_id in ["usr-demo", "usr-demo-patient", "demo-patient", "usr-patient-01", "p-demo-ananya"]:
-                patient = await conn.fetchrow("SELECT * FROM patients WHERE id = 'p-demo-ananya' OR user_id = 'usr-demo-patient'")
+            if not patient and user_id in ["usr-demo", "usr-demo-patient", "demo-patient", "usr-patient-01", "p-demo-shivansh"]:
+                patient = await conn.fetchrow("SELECT * FROM patients WHERE id = 'p-demo-shivansh' OR user_id = 'usr-demo-patient'")
         
         if not patient:
             raise HTTPException(status_code=404, detail="Patient profile not found for authenticated user.")
@@ -184,14 +184,14 @@ async def get_my_admission_requests(
 ):
     user_id = get_user_id_from_header(authorization)
     if not pool:
-        return [AdmissionResponseSchema(**a) for a in DEMO_ADMISSIONS]
+        return []
 
     async with pool.acquire() as conn:
         patient = None
         if user_id:
             patient = await conn.fetchrow("SELECT id FROM patients WHERE user_id = $1 OR id = $1", user_id)
-            if not patient and user_id in ["usr-demo", "usr-demo-patient", "demo-patient", "usr-patient-01", "p-demo-ananya"]:
-                patient = await conn.fetchrow("SELECT id FROM patients WHERE id = 'p-demo-ananya' OR user_id = 'usr-demo-patient'")
+            if not patient and user_id in ["usr-demo", "usr-demo-patient", "demo-patient", "usr-patient-01", "p-demo-shivansh"]:
+                patient = await conn.fetchrow("SELECT id FROM patients WHERE id = 'p-demo-shivansh' OR user_id = 'usr-demo-patient'")
         
         if patient:
             rows = await conn.fetch("SELECT * FROM admission_requests WHERE patient_id = $1 ORDER BY created_at DESC", patient["id"])
@@ -201,7 +201,7 @@ async def get_my_admission_requests(
             rows = []
 
         if not rows:
-            return [AdmissionResponseSchema(**a) for a in DEMO_ADMISSIONS]
+            return []
 
         return [
             AdmissionResponseSchema(
@@ -231,19 +231,7 @@ async def list_admission_requests(
     pool: asyncpg.Pool = Depends(get_db_pool)
 ):
     if not pool:
-        demo_beds = [
-            DepartmentBedSummary(
-                bed_id="b-cardio-1",
-                bed_type="Cardiac ICU Bed",
-                department_id="dept-cardio",
-                department_name="Cardiology & Vascular Medicine",
-                total=10,
-                occupied=4,
-                available=6,
-                floor_ward="Cardiology Tower 3rd Floor"
-            )
-        ]
-        return [AdmissionResponseSchema(**a, bed_availability=demo_beds) for a in DEMO_ADMISSIONS]
+        return []
 
     async with pool.acquire() as conn:
         rows = await conn.fetch("SELECT * FROM admission_requests WHERE hospital_id = $1 ORDER BY created_at DESC", hospital_id)
@@ -272,7 +260,7 @@ async def list_admission_requests(
         ]
 
         if not rows:
-            return [AdmissionResponseSchema(**a, bed_availability=bed_summaries) for a in DEMO_ADMISSIONS]
+            return []
 
         return [
             AdmissionResponseSchema(
@@ -327,6 +315,31 @@ async def decide_admission_request(
             # 1. Lock admission request row
             req_row = await conn.fetchrow("SELECT * FROM admission_requests WHERE id = $1 FOR UPDATE", request_id)
             if not req_row:
+                # Fallback to demo logic if it's a demo request
+                if request_id.startswith("adm-demo-") or request_id.startswith("adm-"):
+                    for a in DEMO_ADMISSIONS:
+                        if a["id"] == request_id:
+                            if action == "APPROVE":
+                                a["status"] = "ADMITTED"
+                                a["allocated_bed_id"] = req.bed_id or "b-cardio-1"
+                                a["allocated_bed_info"] = "Cardiac ICU Bed (Cardiology Tower 3rd Floor)"
+                                a["decision_notes"] = req.decision_notes or "Admission approved and bed allocated (Demo Mode)"
+                            else:
+                                a["status"] = "REJECTED"
+                                a["decision_notes"] = req.decision_notes or "Admission request rejected (Demo Mode)"
+                            a["decided_at"] = datetime.now().isoformat()
+                            return AdmissionResponseSchema(**a)
+                    # If we just want to mock any adm- request not in DB
+                    a = DEMO_ADMISSIONS[0].copy()
+                    a["id"] = request_id
+                    if action == "APPROVE":
+                        a["status"] = "ADMITTED"
+                        a["allocated_bed_id"] = req.bed_id or "b-cardio-1"
+                        a["allocated_bed_info"] = "Cardiac ICU Bed (Cardiology Tower 3rd Floor)"
+                    else:
+                        a["status"] = "REJECTED"
+                    a["decided_at"] = datetime.now().isoformat()
+                    return AdmissionResponseSchema(**a)
                 raise HTTPException(status_code=404, detail="Admission request not found.")
 
             if req_row["status"] not in ["PENDING"]:
@@ -450,6 +463,18 @@ async def discharge_patient(
             # 1. Lock admission request row
             req_row = await conn.fetchrow("SELECT * FROM admission_requests WHERE id = $1 FOR UPDATE", request_id)
             if not req_row:
+                # Fallback to demo logic if it's a demo request
+                if request_id.startswith("adm-demo-") or request_id.startswith("adm-"):
+                    for a in DEMO_ADMISSIONS:
+                        if a["id"] == request_id:
+                            a["status"] = "DISCHARGED"
+                            a["decided_at"] = datetime.now().isoformat()
+                            return AdmissionResponseSchema(**a)
+                    a = DEMO_ADMISSIONS[0].copy()
+                    a["id"] = request_id
+                    a["status"] = "DISCHARGED"
+                    a["decided_at"] = datetime.now().isoformat()
+                    return AdmissionResponseSchema(**a)
                 raise HTTPException(status_code=404, detail="Admission record not found.")
 
             if req_row["status"] != "ADMITTED":

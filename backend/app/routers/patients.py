@@ -51,8 +51,8 @@ def get_user_id_from_header(authorization: Optional[str] = Header(None)) -> Opti
 
 DEMO_PATIENTS: List[PatientBase] = [
     PatientBase(
-        id="p-demo-ananya",
-        name="Ananya Sharma",
+        id="p-demo-shivansh",
+        name="Shivansh Prashant",
         mrn="91-4820-5912-4091",
         dept="Cardiology",
         age=29,
@@ -69,7 +69,7 @@ DEMO_PATIENTS: List[PatientBase] = [
         recommendation="Maintain current medication schedule.",
         heartRate="72 bpm",
         phone="+91 98192 83104",
-        email="ananya.sharma@example.com",
+        email="shivansh.prashant@example.com",
         emergency_contact=json.dumps([
             {"id": "ec-1", "name": "Rajesh Sharma", "relationship": "Husband", "phone": "+91 98192 83104", "isPrimary": True},
             {"id": "ec-2", "name": "Sunita Sharma", "relationship": "Mother", "phone": "+91 98201 44812", "isPrimary": False}
@@ -96,10 +96,9 @@ async def list_patients(pool: asyncpg.Pool = Depends(get_db_pool)):
         return DEMO_PATIENTS
 
     async with pool.acquire() as conn:
-        await seed_initial_patient_if_empty(conn)
         rows = await conn.fetch("SELECT * FROM patients ORDER BY created_at DESC")
         if not rows:
-            return DEMO_PATIENTS
+            return []
         
         results = []
         for r in rows:
@@ -139,7 +138,7 @@ async def get_current_patient_profile(
     if not user_id:
         raise HTTPException(status_code=401, detail="Authentication token required.")
 
-    if user_id in ["usr-demo", "usr-patient-demo", "usr-demo-patient", "demo-patient", "usr-patient-01", "p-demo-ananya"]:
+    if user_id in ["usr-demo", "usr-patient-demo", "usr-demo-patient", "demo-patient", "usr-patient-01", "p-demo-shivansh"]:
         return DEMO_PATIENTS[0]
 
     async with pool.acquire() as conn:
@@ -153,7 +152,7 @@ async def get_current_patient_profile(
 
         if not row:
             u_row = await conn.fetchrow("SELECT email FROM users WHERE id = $1", user_id)
-            if u_row and u_row["email"] == "ananya.sharma@example.com":
+            if u_row and u_row["email"] == "shivansh.prashant@example.com":
                 return DEMO_PATIENTS[0]
             raise HTTPException(status_code=404, detail="Patient profile not found for authenticated user.")
 
@@ -210,7 +209,7 @@ async def get_patient_hospital_ambulance_number(
 
         h_id = (p["hospital_id"] if p and p["hospital_id"] else None) or (p["user_hsp_id"] if p and p["user_hsp_id"] else None)
         
-        if not h_id and user_id in ["usr-demo", "usr-demo-patient", "p-demo-ananya"]:
+        if not h_id and user_id in ["usr-demo", "usr-demo-patient", "p-demo-shivansh"]:
             h_id = "hsp-001"
 
         if not h_id:
@@ -266,7 +265,7 @@ async def update_patient_profile(
     if not user_id:
         raise HTTPException(status_code=401, detail="Authentication token required.")
 
-    if user_id in ["usr-demo", "usr-patient-demo", "usr-demo-patient", "demo-patient", "usr-patient-01", "p-demo-ananya"]:
+    if user_id in ["usr-demo", "usr-patient-demo", "usr-demo-patient", "demo-patient", "usr-patient-01", "p-demo-shivansh"]:
         p = DEMO_PATIENTS[0]
         if update.allergies is not None: p.allergies = update.allergies
         if update.meds is not None: p.meds = update.meds
@@ -365,7 +364,7 @@ async def update_patient_profile(
 
 @router.get("/{patient_id}", response_model=PatientBase)
 async def get_patient_by_id(patient_id: str, pool: asyncpg.Pool = Depends(get_db_pool)):
-    if patient_id in ["pt-demo-01", "p-demo-ananya", "p1"]:
+    if patient_id in ["pt-demo-01", "p-demo-shivansh", "p1"]:
         return DEMO_PATIENTS[0]
 
     if not pool:
@@ -488,7 +487,7 @@ async def take_patient_under_consultancy(
         # Resolve target patient
         p_row = await conn.fetchrow("SELECT * FROM patients WHERE id = $1 OR user_id = $1", patient_id)
         if not p_row:
-            p_row = await conn.fetchrow("SELECT * FROM patients WHERE id = 'p-demo-ananya' OR name ILIKE '%Ananya%' LIMIT 1")
+            p_row = await conn.fetchrow("SELECT * FROM patients WHERE id = 'p-demo-shivansh' OR name ILIKE '%Shivansh%' LIMIT 1")
         if not p_row:
             raise HTTPException(status_code=404, detail="Patient not found.")
 

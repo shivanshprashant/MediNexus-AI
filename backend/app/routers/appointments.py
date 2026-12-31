@@ -22,9 +22,12 @@ def get_user_id_from_header(authorization: Optional[str] = Header(None)) -> Opti
             return "usr-doc-demo"
         if token in ["demo-patient-token", "demo-patient", "usr-patient-demo", "usr-demo-patient"]:
             return "usr-demo-patient"
-        payload = decode_access_token(token)
-        if payload and "sub" in payload:
-            return payload["sub"]
+        try:
+            payload = decode_access_token(token)
+            if payload and "sub" in payload:
+                return payload["sub"]
+        except Exception:
+            return None
     return None
 
 @router.post("", response_model=AppointmentSchema)
@@ -54,7 +57,7 @@ async def create_appointment(
         return AppointmentSchema(
             id=apt_id,
             bookingId=booking_id,
-            name="Ananya Sharma",
+            name="Shivansh Prashant",
             ageGender="29 / F",
             mrn="ABHA-MN-9921",
             department="General Cardiology",
@@ -83,21 +86,22 @@ async def create_appointment(
         if not doc_row:
             doc_row = await conn.fetchrow("SELECT id, name, specialization, hospital_id FROM doctors ORDER BY created_at ASC LIMIT 1")
             
-        final_doc_id = doc_row["id"] if doc_row else (target_doctor_id or "doc-001")
-        doc_name = doc_row["name"] if doc_row else "Dr. Doctor"
+        # Use None for doctor_id if no doctor found (avoids FK violation)
+        final_doc_id = doc_row["id"] if doc_row else None
+        doc_name = doc_row["name"] if doc_row else (target_doctor_id or "Doctor")
         doc_dept = doc_row["specialization"] if doc_row else "General Medicine"
-        hospital_id = doc_row["hospital_id"] if doc_row else "hsp-001"
+        hospital_id = doc_row["hospital_id"] if doc_row else None
 
         # 2. Resolve Patient
         pat_row = None
         if target_patient_id:
             pat_row = await conn.fetchrow("SELECT id, name, age, dob, gender, mrn FROM patients WHERE id = $1 OR user_id = $1", target_patient_id)
         
-        if not pat_row and user_id and not doc_row:
+        if not pat_row and user_id:
             pat_row = await conn.fetchrow("SELECT id, name, age, dob, gender, mrn FROM patients WHERE user_id = $1 OR id = $1", user_id)
 
         if not pat_row:
-            pat_row = await conn.fetchrow("SELECT id, name, age, dob, gender, mrn FROM patients WHERE id = 'pt-demo-01' OR name ILIKE '%Ananya%' LIMIT 1")
+            pat_row = await conn.fetchrow("SELECT id, name, age, dob, gender, mrn FROM patients ORDER BY created_at ASC LIMIT 1")
 
         from datetime import datetime
         def calc_age(dob_str, fallback):
@@ -115,17 +119,18 @@ async def create_appointment(
         p_gender = pat_row["gender"] if pat_row else "F"
         p_mrn = pat_row["mrn"] if pat_row else "ABHA-MN-0000"
 
-        # 3. Check Conflict
-        conflict = await conn.fetchrow(
-            """SELECT id FROM appointments 
-               WHERE doctor_id = $1 AND date = $2 AND time = $3 AND status != 'CANCELLED'""",
-            final_doc_id, req.date, req.time
-        )
-        if conflict:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Doctor already has an appointment scheduled at {req.time} on {req.date}."
+        # 3. Check Conflict (only if doctor exists)
+        if final_doc_id:
+            conflict = await conn.fetchrow(
+                """SELECT id FROM appointments 
+                   WHERE doctor_id = $1 AND date = $2 AND time = $3 AND status != 'CANCELLED'""",
+                final_doc_id, req.date, req.time
             )
+            if conflict:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Doctor already has an appointment scheduled at {req.time} on {req.date}."
+                )
 
         # 4. Insert Appointment
         parts = p_name.split()
@@ -160,46 +165,7 @@ async def create_appointment(
             coverage={"provider": "Standard Health Insurance", "status": "VERIFIED"}
         )
 
-MOCK_APPOINTMENTS = [
-    {
-        "id": "apt-001",
-        "bookingId": "BK-99120",
-        "name": "Ananya Sharma",
-        "ageGender": "29 / F",
-        "mrn": "ABHA-MN-9921",
-        "department": "General Cardiology",
-        "modality": "In-person",
-        "time": "03:30 PM",
-        "dateLabel": "Today",
-        "date": "2026-09-12",
-        "status": "TODAY",
-        "reason": "Routine Hypertension & Autonomic Checkup",
-        "initials": "AS",
-        "bgColor": "#EFF6FF",
-        "clinicalBrief": "Patient reports mild palpitations during evening workouts.",
-        "doctor": {"id": "doc-001", "name": "Dr. Shiv Gupta", "specialization": "Cardiologist"},
-        "coverage": {"provider": "CGHS Standard", "status": "VERIFIED"}
-    },
-    {
-        "id": "apt-002",
-        "bookingId": "BK-99144",
-        "name": "Rajesh Kumar",
-        "ageGender": "54 / M",
-        "mrn": "ABHA-MN-8841",
-        "department": "Pulmonology",
-        "modality": "Tele-consult",
-        "time": "11:00 AM",
-        "dateLabel": "Tomorrow",
-        "date": "2026-09-13",
-        "status": "UPCOMING",
-        "reason": "Post-COVID Pulmonary Function Review",
-        "initials": "RK",
-        "bgColor": "#F0FDF4",
-        "clinicalBrief": "FGU on spirometry findings.",
-        "doctor": {"id": "doc-002", "name": "Dr. Kavita Verma", "specialization": "Pulmonologist"},
-        "coverage": {"provider": "Ayushman Bharat", "status": "ACTIVE"}
-    }
-]
+MOCK_APPOINTMENTS = []
 
 @router.get("", response_model=List[AppointmentSchema])
 async def list_appointments(
@@ -216,16 +182,22 @@ async def list_appointments(
     filter_doctor_id = doctor_id
     filter_patient_id = patient_id
 
+    import logging
+    logger = logging.getLogger("medinexus.appointments")
+    logger.info(f"LIST appointments: user_id={user_id}, doctor_id={doctor_id}, patient_id={patient_id}")
+
     async with pool.acquire() as conn:
         # If user_id is provided and no explicit filter is given, determine role
         if user_id and not filter_doctor_id and not filter_patient_id:
             d_row = await conn.fetchrow("SELECT id FROM doctors WHERE user_id = $1 OR id = $1", user_id)
             if d_row:
                 filter_doctor_id = d_row["id"]
+                logger.info(f"User resolved as doctor: {filter_doctor_id}")
             else:
                 p_row = await conn.fetchrow("SELECT id FROM patients WHERE user_id = $1 OR id = $1", user_id)
                 if p_row:
                     filter_patient_id = p_row["id"]
+                    logger.info(f"User resolved as patient: {filter_patient_id}")
 
         query = """
             SELECT a.*, p.name as patient_name, p.age, p.gender, p.mrn, d.name as doctor_name, d.specialization
@@ -248,10 +220,11 @@ async def list_appointments(
         query += " ORDER BY a.created_at DESC"
         
         rows = await conn.fetch(query, *args)
+        logger.info(f"Found {len(rows)} appointments")
         
         results = []
         for r in rows:
-            p_name = r['patient_name'] or "Patient"
+            p_name = r['patient_name'] or r.get('patient_name') or "Patient"
             parts = p_name.split()
             initials = "".join([p[0].upper() for p in parts if p]) if parts else "PT"
             age_g = f"{r['age'] or 30} / {r['gender'] or 'F'}"
@@ -262,7 +235,7 @@ async def list_appointments(
                 name=p_name,
                 ageGender=age_g,
                 mrn=r['mrn'] or "ABHA-MN-000",
-                department=r['specialization'] or "General Medicine",
+                department=r['specialization'] or r.get('department') or "General Medicine",
                 modality=r['modality'] or "In-person",
                 time=r['time'] or "10:00 AM",
                 dateLabel=r['date'] or "Today",
@@ -272,7 +245,7 @@ async def list_appointments(
                 initials=initials,
                 bgColor="#EFF6FF",
                 clinicalBrief=r['clinical_brief'] or "",
-                doctor={"id": r['doctor_id'], "name": r['doctor_name'] or "Doctor", "specialization": r['specialization'] or "Specialist"},
+                doctor={"id": r['doctor_id'] or "", "name": r['doctor_name'] or "Doctor", "specialization": r['specialization'] or "Specialist"},
                 coverage={"provider": "Standard Health Insurance", "status": "VERIFIED"}
             ))
 
@@ -302,6 +275,19 @@ async def update_appointment(
     async with pool.acquire() as conn:
         apt = await conn.fetchrow("SELECT * FROM appointments WHERE id = $1", appointment_id)
         if not apt:
+            if appointment_id.startswith("apt-0") or appointment_id.startswith("apt-demo"):
+                for mock_apt in MOCK_APPOINTMENTS:
+                    if mock_apt["id"] == appointment_id:
+                        if body.time:
+                            mock_apt["time"] = body.time
+                        if body.date:
+                            mock_apt["date"] = body.date
+                            mock_apt["dateLabel"] = body.date
+                        if body.status:
+                            mock_apt["status"] = body.status
+                        if body.clinicalBrief:
+                            mock_apt["clinicalBrief"] = body.clinicalBrief
+                        return AppointmentSchema(**mock_apt)
             raise HTTPException(status_code=404, detail="Appointment not found.")
 
         if body.status == "CANCELLED" and apt["status"] == "CANCELLED":

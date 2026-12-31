@@ -13,6 +13,8 @@ export const PatientRegistrationWizard: React.FC<PatientRegistrationWizardProps>
   onNavigateScreen,
 }) => {
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form States
   const [fullName, setFullName] = useState('');
@@ -24,7 +26,7 @@ export const PatientRegistrationWizard: React.FC<PatientRegistrationWizardProps>
   const [gender, setGender] = useState<'Female' | 'Male' | 'Other'>('Female');
 
   // Medical Profile
-  const [bloodGroup, setBloodGroup] = useState('O+');
+  const [bloodGroup, setBloodGroup] = useState('');
   const [heightCm, setHeightCm] = useState('');
   const [weightKg, setWeightKg] = useState('');
   const [allergies, setAllergies] = useState('');
@@ -39,6 +41,107 @@ export const PatientRegistrationWizard: React.FC<PatientRegistrationWizardProps>
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
   const [pincode, setPincode] = useState('');
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [cityOptions, setCityOptions] = useState<string[]>([]);
+  const [isLoadingCities, setIsLoadingCities] = useState(false);
+
+  const fetchCitiesForState = async (selectedState: string) => {
+    const fallback = indiaStatesAndCities[selectedState] || [];
+    setCityOptions(fallback);
+    if (!selectedState) return;
+
+    setIsLoadingCities(true);
+    try {
+      const res = await fetch('https://countriesnow.space/api/v0.1/countries/state/cities', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ country: 'India', state: selectedState }),
+      });
+      if (!res.ok) throw new Error('City API failed');
+      const data = await res.json();
+      if (!data.error && Array.isArray(data.data) && data.data.length > 0) {
+        const merged = Array.from(new Set([...fallback, ...data.data])).sort();
+        setCityOptions(merged);
+      }
+    } catch {
+      // Keep fallback list from indiaLocations.ts
+    } finally {
+      setIsLoadingCities(false);
+    }
+  };
+
+  const handleUseGpsLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation is not supported by your browser.');
+      return;
+    }
+
+    setIsLocating(true);
+    setLocationError(null);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const { latitude, longitude } = position.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&addressdetails=1`
+          );
+          if (!res.ok) throw new Error('Failed to fetch address from coordinates.');
+          const data = await res.json();
+          const addr = data?.address || {};
+
+          const streetParts = [
+            addr.house_number,
+            addr.road,
+            addr.neighbourhood || addr.suburb,
+          ].filter(Boolean);
+          const streetLine = streetParts.length > 0 ? streetParts.join(', ') : data?.display_name || '';
+          if (streetLine) setAddress(streetLine);
+
+          if (addr.postcode) setPincode(addr.postcode);
+
+          const rawState: string = addr.state || '';
+          const matchedState = indiaStates.find(
+            (s) => s.toLowerCase() === rawState.toLowerCase()
+          );
+          if (matchedState) {
+            setState(matchedState);
+            fetchCitiesForState(matchedState);
+            const rawCity: string = addr.city || addr.town || addr.village || addr.state_district || '';
+            const stateCities = indiaStatesAndCities[matchedState] || [];
+            const matchedCity = stateCities.find(
+              (c) =>
+                c.toLowerCase() === rawCity.toLowerCase() ||
+                rawCity.toLowerCase().includes(c.toLowerCase()) ||
+                c.toLowerCase().includes(rawCity.toLowerCase())
+            );
+            setCity(matchedCity || rawCity);
+          } else if (rawState) {
+            const rawCity: string = addr.city || addr.town || addr.village || addr.state_district || '';
+            if (rawCity) setCity(rawCity);
+          }
+        } catch (err: any) {
+          setLocationError(err?.message || 'Could not resolve address from GPS location.');
+        } finally {
+          setIsLocating(false);
+        }
+      },
+      (err) => {
+        setIsLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationError('Location permission denied. Please allow GPS access or enter your address manually.');
+        } else if (err.code === err.POSITION_UNAVAILABLE) {
+          setLocationError('Location information is unavailable.');
+        } else if (err.code === err.TIMEOUT) {
+          setLocationError('Location request timed out. Please try again.');
+        } else {
+          setLocationError('Unable to retrieve your location.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
 
   const bloodGroups = ['O+', 'A+', 'B+', 'AB+', 'O-', 'A-', 'B-', 'AB-'];
 
@@ -91,6 +194,8 @@ const handleFinalSubmit = async () => {
     const addressStr = [address, state, pincode].filter(Boolean).join(', ');
     const historyPayload = `City: ${city || 'New Delhi'}, Address: ${addressStr}. ${medicalConditions}`.trim();
 
+    setIsSubmitting(true);
+    setErrorMsg(null);
     try {
       await registerPatientApi({
         full_name: fullName,
@@ -107,9 +212,11 @@ const handleFinalSubmit = async () => {
         emergency_contact: emContact,
       });
       onCompletePatientRegistration(fullName);
-    } catch (err) {
-      console.warn('Registration API fallback:', err);
-      onCompletePatientRegistration(fullName);
+    } catch (err: any) {
+      console.warn('Registration API error:', err);
+      setErrorMsg(err.message || 'Registration failed. The email might already be registered.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -185,6 +292,11 @@ const handleFinalSubmit = async () => {
 
         {/* Form Container */}
         <form onSubmit={handleNextOrSubmit} className="bg-white border border-[#d2e2d8] rounded-2xl p-6 md:p-8 shadow-2xs space-y-6">
+          {errorMsg && (
+            <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm border border-red-200 mb-4">
+              {errorMsg}
+            </div>
+          )}
           {/* STEP 1: Basic Account */}
           {currentStep === 1 && (
             <div className="space-y-4 animate-in fade-in duration-200">
@@ -206,7 +318,7 @@ const handleFinalSubmit = async () => {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full text-xs rounded-xl border border-gray-300 py-2.5 px-3.5 outline-none font-medium"
-                    placeholder="Ananya Sharma"
+                    placeholder="Shivansh Prashant"
                   />
                 </div>
 
@@ -220,7 +332,7 @@ const handleFinalSubmit = async () => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full text-xs rounded-xl border border-gray-300 py-2.5 px-3.5 outline-none"
-                    placeholder="ananya.sharma@example.com"
+                    placeholder="shivansh.prashant@example.com"
                   />
                 </div>
               </div>
@@ -450,12 +562,29 @@ const handleFinalSubmit = async () => {
           {/* STEP 3: Address */}
           {currentStep === 3 && (
             <div className="space-y-4 animate-in fade-in duration-200">
-              <div className="border-b border-gray-100 pb-3">
+              <div className="border-b border-gray-100 pb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-gray-900 tracking-tight font-headline-md flex items-center gap-2">
                   <span className="material-symbols-outlined text-[#1b3b32]">home</span>
                   <span>Step 3: Residential Address & Location</span>
                 </h2>
+                <button
+                  type="button"
+                  onClick={handleUseGpsLocation}
+                  disabled={isLocating}
+                  className="px-3 py-1.5 rounded-xl bg-[#e1eee7] hover:bg-[#d2e2d8] disabled:opacity-60 text-[#1b3b32] text-xs font-semibold transition-all cursor-pointer border border-[#b8d4c5] flex items-center gap-1.5"
+                >
+                  <span className={`material-symbols-outlined text-[16px] ${isLocating ? 'animate-spin' : ''}`}>
+                    {isLocating ? 'progress_activity' : 'my_location'}
+                  </span>
+                  <span>{isLocating ? 'Detecting...' : 'Use GPS Location'}</span>
+                </button>
               </div>
+
+              {locationError && (
+                <div className="bg-amber-50 text-amber-800 p-2.5 rounded-lg text-xs border border-amber-200">
+                  {locationError}
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
@@ -475,7 +604,12 @@ const handleFinalSubmit = async () => {
                   <label className="block text-xs font-semibold text-gray-700 mb-1">State</label>
                   <select
                     value={state}
-                    onChange={(e) => { setState(e.target.value); setCity(''); }}
+                    onChange={(e) => {
+                      const nextState = e.target.value;
+                      setState(nextState);
+                      setCity('');
+                      fetchCitiesForState(nextState);
+                    }}
                     required
                     className="w-full text-xs rounded-xl border border-gray-300 py-2.5 px-3.5 bg-white outline-none"
                   >
@@ -485,17 +619,30 @@ const handleFinalSubmit = async () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">City</label>
-                  <select
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    City {isLoadingCities && <span className="text-[10px] font-normal text-gray-400">(loading...)</span>}
+                  </label>
+                  <input
+                    type="text"
+                    list="city-suggestions"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     required
-                    className="w-full text-xs rounded-xl border border-gray-300 py-2.5 px-3.5 bg-white outline-none"
                     disabled={!state}
-                  >
-                    <option value="">Select City</option>
-                    {state && indiaStatesAndCities[state]?.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                    placeholder={
+                      !state
+                        ? 'Select state first'
+                        : isLoadingCities
+                        ? 'Loading cities...'
+                        : 'Select or type city'
+                    }
+                    className="w-full text-xs rounded-xl border border-gray-300 py-2.5 px-3.5 bg-white outline-none disabled:bg-gray-50 disabled:text-gray-400"
+                  />
+                  <datalist id="city-suggestions">
+                    {cityOptions.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div>

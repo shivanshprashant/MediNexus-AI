@@ -328,33 +328,11 @@ async def create_schema_if_not_exists():
         return
     async with pool.acquire() as conn:
         await conn.execute(CREATE_TABLES_SQL)
-        await conn.execute("""
-            INSERT INTO hospitals (id, hospital_code, name, type, phone, emergency_phone, email, address, city, state, pincode)
-            VALUES ('hsp-001', 'HSP-001', 'CityCare Hospital', 'Private Multi-Specialty Hospital', '+91 11 4910 2000', '102', 'admin@citycare.org', 'Plot 14, Sector 44', 'New Delhi', 'Delhi', '110017')
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO hospital_departments (id, hospital_id, code, name)
-            VALUES ('dept-cardio', 'hsp-001', 'CARDIO', 'Cardiology & Vascular Medicine'),
-                   ('dept-er', 'hsp-001', 'ER', 'Emergency & Trauma'),
-                   ('dept-neuro', 'hsp-001', 'NEURO', 'Neurology')
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO department_beds (id, department_id, bed_type, total, occupied, available, floor_ward)
-            VALUES ('b-cardio-1', 'dept-cardio', 'Cardiac ICU Bed', 10, 4, 6, 'Cardiology Tower 3rd Floor'),
-                   ('b-er-1', 'dept-er', 'Emergency Triage Bed', 12, 7, 5, 'ER Bay A'),
-                   ('b-neuro-1', 'dept-neuro', 'Neurology ICU Bed', 8, 3, 5, 'Neuro Wing 2nd Floor')
-            ON CONFLICT (id) DO NOTHING;
-        """)
         await conn.execute("ALTER TABLE patients ADD COLUMN IF NOT EXISTS emergency_contact TEXT;")
         await conn.execute("ALTER TABLE patients ADD COLUMN IF NOT EXISTS photo TEXT;")
         await conn.execute("ALTER TABLE patients ADD COLUMN IF NOT EXISTS dob VARCHAR(20);")
         await conn.execute("ALTER TABLE patients ADD COLUMN IF NOT EXISTS hospital_id VARCHAR(50);")
         await conn.execute("ALTER TABLE hospitals ADD COLUMN IF NOT EXISTS ambulance_phone VARCHAR(50);")
-        await conn.execute("UPDATE patients SET hospital_id = 'hsp-001' WHERE hospital_id IS NULL;")
-        await conn.execute("UPDATE users SET hospital_id = 'hsp-001' WHERE role = 'patient' AND hospital_id IS NULL;")
-        await conn.execute("UPDATE hospitals SET ambulance_phone = phone WHERE ambulance_phone IS NULL;")
         await conn.execute("ALTER TABLE doctors ADD COLUMN IF NOT EXISTS license TEXT;")
         await conn.execute("ALTER TABLE doctors ADD COLUMN IF NOT EXISTS room TEXT;")
         await conn.execute("ALTER TABLE doctors ADD COLUMN IF NOT EXISTS dob VARCHAR(20);")
@@ -371,125 +349,5 @@ async def create_schema_if_not_exists():
         await conn.execute("ALTER TABLE admission_requests ADD CONSTRAINT admission_requests_status_check CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'ADMITTED', 'DISCHARGED'));")
         await conn.execute("ALTER TABLE patients DROP CONSTRAINT IF EXISTS patients_status_check;")
         await conn.execute("ALTER TABLE patients ADD CONSTRAINT patients_status_check CHECK (status IN ('WAITING', 'COMPLETED', 'IN_CONSULTANCY', 'IN_CONSULTATION'));")
-        await conn.execute("""
-            UPDATE patients SET user_id = NULL WHERE user_id IN (SELECT id FROM users WHERE email = 'ananya.sharma@example.com');
-            UPDATE users SET id = 'usr-demo-patient' WHERE email = 'ananya.sharma@example.com';
-        """)
-        await conn.execute("""
-            INSERT INTO users (id, email, hashed_password, role, full_name, phone)
-            VALUES ('usr-demo-patient', 'ananya.sharma@example.com', '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeg6Lruj3vjPGga31lW', 'patient', 'Ananya Sharma', '+91 98192 83104')
-            ON CONFLICT (email) DO UPDATE SET id = 'usr-demo-patient', full_name = 'Ananya Sharma';
-        """)
-        await conn.execute("""
-            INSERT INTO users (id, email, hashed_password, role, full_name, phone, hospital_id)
-            VALUES ('usr-doc-demo', 'dr.shiv@citycare.org', '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeg6Lruj3vjPGga31lW', 'doctor', 'Dr. Shiv Gupta', '+91 98111 22334', 'hsp-001')
-            ON CONFLICT (email) DO UPDATE SET id = 'usr-doc-demo', full_name = 'Dr. Shiv Gupta';
-        """)
-        await conn.execute("""
-            INSERT INTO doctors (id, user_id, hospital_id, department_id, doctor_code, name, specialization, qualification, experience_years, contact_phone, email, shift, availability, title, facility, rating, reviews, copay, photo, license, room)
-            VALUES ('doc-001', 'usr-doc-demo', 'hsp-001', 'dept-cardio', 'DOC-CARD-201', 'Dr. Shiv Gupta', 'Cardiology & Vascular Medicine', 'DM (Cardiology)', 19, '+91 98111 22334', 'dr.shiv@citycare.org', 'On-Call Trauma & Cath Lab', 'ON DUTY', 'Senior Cardiologist • 19 yrs exp.', 'CityCare Hospital, New Delhi', '4.9', '(180+ verified reviews)', '₹800 Fee', 'https://lh3.googleusercontent.com/aida-public/AB6AXuDE5t9YjgeORyB6vFfCDeIIIaRa432s4mT_3YjpsWo-llKbwGnOLc8BKHDHcqmz5GpOlyJOVFrtuKF5I43P6I7eZZ2uW_BDtLh-A8GN8ZiefSEeSBGN-8ZWibU6JNb0cN76L92nwC5-8twN7TBjX-4GNbXUWCA3psZCFkMY8kAtsadai5vRAwpVRf9INwyO7cSeY9EE8BXPQIDdJd4ajy3WT9SpCfJeFylNWXlkFd86jBdEpw12yohFgg', 'DMC-8948102-DL', 'Room 304')
-            ON CONFLICT (id) DO UPDATE SET user_id = 'usr-doc-demo', name = 'Dr. Shiv Gupta';
-        """)
-        await conn.execute("""
-            INSERT INTO patients (id, user_id, mrn, name, dept, age, gender, blood, priority, status, allergies, meds, history, reason, recommendation, heart_rate, emergency_contact, photo)
-            SELECT 'p-demo-ananya', 'usr-demo-patient', '91-4820-5912-4091', 'Ananya Sharma', 'Cardiology', 29, 'Female', 'O+', 'NORMAL', 'WAITING', 'Penicillin, Sulfa Drugs', 'Lisinopril 10mg daily', '{"city": "New Delhi"}'::jsonb, 'Routine cardiology follow-up', 'Maintain schedule', '72 bpm', '[{"id": "ec-1", "name": "Rajesh Sharma", "relationship": "Husband", "phone": "+91 98192 83104", "isPrimary": true}]', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
-            FROM users u WHERE u.email = 'ananya.sharma@example.com'
-            ON CONFLICT (id) DO UPDATE SET user_id = 'usr-demo-patient', name = 'Ananya Sharma';
-        """)
-        await conn.execute("""
-            UPDATE patients
-            SET user_id = 'usr-demo-patient'
-            WHERE id = 'p-demo-ananya' OR name ILIKE '%Ananya%';
-        """)
-        await conn.execute("""
-            UPDATE admission_requests
-            SET patient_id = 'p-demo-ananya', patient_name = 'Ananya Sharma', age_gender = '29 / Female', mrn = '91-4820-5912-4091'
-            WHERE patient_id = 'pt-24cb8118' OR patient_name ILIKE '%Khushi%';
-        """)
-        await conn.execute("""
-            WITH duplicates AS (
-                SELECT id, ROW_NUMBER() OVER (PARTITION BY patient_id ORDER BY created_at DESC) as rn
-                FROM admission_requests
-                WHERE status IN ('PENDING', 'ADMITTED')
-            )
-            UPDATE admission_requests
-            SET status = 'REJECTED'
-            WHERE id IN (SELECT id FROM duplicates WHERE rn > 1);
-        """)
         await conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_active_patient_admission ON admission_requests(patient_id) WHERE status IN ('PENDING', 'ADMITTED');")
-
-        # ── Hospital Admin User for CityCare (HSP-001) ──
-        await conn.execute("""
-            INSERT INTO users (id, email, hashed_password, role, full_name, phone, hospital_id)
-            VALUES ('usr-admin-hsp001', 'admin@citycare.org', '$2b$12$asKDdofjARikvWNHEm5V.OmXgg1B3O3kJ/jsD1dfHaICjNcaiMHZ6', 'hospital_admin', 'Admin Rajesh Sharma', '+91 11 4910 2000', 'hsp-001')
-            ON CONFLICT (email) DO UPDATE SET id = 'usr-admin-hsp001', hospital_id = 'hsp-001', role = 'hospital_admin', hashed_password = '$2b$12$asKDdofjARikvWNHEm5V.OmXgg1B3O3kJ/jsD1dfHaICjNcaiMHZ6';
-        """)
-
-        # ── Second Hospital: Apollo Hospital (HSP-002) for isolation testing ──
-        await conn.execute("""
-            INSERT INTO hospitals (id, hospital_code, name, type, phone, emergency_phone, ambulance_phone, email, address, city, state, pincode, is_24x7_emergency, trauma_care_available, ambulance_available, admin_name, admin_email)
-            VALUES ('hsp-002', 'HSP-002', 'Apollo Multispecialty Hospital', 'Private Multi-Specialty Hospital', '+91 22 6760 2000', '+91 22 6760 9999', '+91 22 6760 1000', 'admin@apollo.org', 'Plot 8, Andheri East', 'Mumbai', 'Maharashtra', '400069', TRUE, TRUE, TRUE, 'Admin Priya Mehta', 'admin@apollo.org')
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO hospital_departments (id, hospital_id, code, name, description, contact_phone, is_24x7, has_emergency_support)
-            VALUES ('dept-apollo-er', 'hsp-002', 'ER-01', 'Emergency Medicine & Trauma', 'Level 1 Trauma Bay', '+91 22 6760 9999', TRUE, TRUE),
-                   ('dept-apollo-cardio', 'hsp-002', 'CARDIO-01', 'Cardiology & Vascular Medicine', 'Advanced CCU & Cath Lab', '+91 22 6760 2020', TRUE, TRUE),
-                   ('dept-apollo-neuro', 'hsp-002', 'NEURO-01', 'Neurology & Stroke Unit', 'Comprehensive Neuro ICU', '+91 22 6760 2040', TRUE, TRUE)
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO department_beds (id, department_id, bed_type, total, occupied, available, floor_ward)
-            VALUES ('b-apollo-er-1', 'dept-apollo-er', 'Emergency Triage Beds', 15, 9, 6, 'ER Bay Alpha'),
-                   ('b-apollo-cardio-1', 'dept-apollo-cardio', 'Cardiac ICU Bed', 12, 5, 7, 'CCU Wing 1'),
-                   ('b-apollo-neuro-1', 'dept-apollo-neuro', 'Neurology ICU Bed', 10, 4, 6, 'Neuro ICU Bay')
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO users (id, email, hashed_password, role, full_name, phone, hospital_id)
-            VALUES ('usr-admin-hsp002', 'admin@apollo.org', '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeg6Lruj3vjPGga31lW', 'hospital_admin', 'Admin Priya Mehta', '+91 22 6760 2000', 'hsp-002')
-            ON CONFLICT (email) DO UPDATE SET id = 'usr-admin-hsp002', hospital_id = 'hsp-002', role = 'hospital_admin';
-        """)
-        await conn.execute("""
-            INSERT INTO doctors (id, user_id, hospital_id, department_id, doctor_code, name, specialization, qualification, experience_years, contact_phone, email, shift, availability)
-            VALUES ('doc-apollo-001', NULL, 'hsp-002', 'dept-apollo-er', 'DOC-APL-ER-101', 'Dr. Ravi Shankar', 'Emergency Medicine', 'MD (Emergency Medicine)', 12, '+91 98200 11223', 'dr.ravi@apollo.org', 'Morning Shift', 'ON DUTY'),
-                   ('doc-apollo-002', NULL, 'hsp-002', 'dept-apollo-cardio', 'DOC-APL-CARD-201', 'Dr. Sunita Kapoor', 'Cardiologist', 'DM (Cardiology)', 14, '+91 98200 22334', 'dr.sunita@apollo.org', 'Day Shift', 'ON DUTY')
-            ON CONFLICT (id) DO NOTHING;
-        """)
-
-        # ── Third Hospital: AIIMS Bhopal (HSP-003) ──
-        await conn.execute("""
-            INSERT INTO hospitals (id, hospital_code, name, type, phone, emergency_phone, ambulance_phone, email, address, city, state, pincode, is_24x7_emergency, trauma_care_available, ambulance_available, admin_name, admin_email)
-            VALUES ('hsp-003', 'HSP-003', 'AIIMS Bhopal', 'Government Multi-Specialty Hospital', '+91 755 267 2320', '+91 755 267 2321', '+91 755 267 2322', 'admin@aiimsbhopal.edu.in', 'Saket Nagar', 'Bhopal', 'Madhya Pradesh', '462020', TRUE, TRUE, TRUE, 'Admin Ramesh', 'admin@aiimsbhopal.edu.in')
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO hospital_departments (id, hospital_id, code, name, description, contact_phone, is_24x7, has_emergency_support)
-            VALUES ('dept-aiims-er', 'hsp-003', 'ER-01', 'Emergency Medicine & Trauma', 'Level 1 Trauma Bay', '+91 755 267 2321', TRUE, TRUE),
-                   ('dept-aiims-cardio', 'hsp-003', 'CARDIO-01', 'Cardiology & Vascular Medicine', 'Advanced CCU & Cath Lab', '+91 755 267 2323', TRUE, TRUE)
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO department_beds (id, department_id, bed_type, total, occupied, available, floor_ward)
-            VALUES ('b-aiims-er-1', 'dept-aiims-er', 'Emergency Triage Beds', 20, 10, 10, 'ER Bay Alpha'),
-                   ('b-aiims-cardio-1', 'dept-aiims-cardio', 'Cardiac ICU Bed', 15, 8, 7, 'CCU Wing 1')
-            ON CONFLICT (id) DO NOTHING;
-        """)
-
-        # ── Fourth Hospital: Bansal Hospital Bhopal (HSP-004) ──
-        await conn.execute("""
-            INSERT INTO hospitals (id, hospital_code, name, type, phone, emergency_phone, ambulance_phone, email, address, city, state, pincode, is_24x7_emergency, trauma_care_available, ambulance_available, admin_name, admin_email)
-            VALUES ('hsp-004', 'HSP-004', 'Bansal Hospital', 'Private Multi-Specialty Hospital', '+91 755 408 6000', '+91 755 408 6099', '+91 755 408 6100', 'info@bansalhospital.com', 'Shahpura', 'Bhopal', 'Madhya Pradesh', '462016', TRUE, TRUE, TRUE, 'Admin Sushil', 'info@bansalhospital.com')
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO hospital_departments (id, hospital_id, code, name, description, contact_phone, is_24x7, has_emergency_support)
-            VALUES ('dept-bansal-er', 'hsp-004', 'ER-01', 'Emergency Medicine & Trauma', 'Advanced ER', '+91 755 408 6099', TRUE, TRUE)
-            ON CONFLICT (id) DO NOTHING;
-        """)
-        await conn.execute("""
-            INSERT INTO department_beds (id, department_id, bed_type, total, occupied, available, floor_ward)
-            VALUES ('b-bansal-er-1', 'dept-bansal-er', 'Emergency Triage Beds', 10, 2, 8, 'ER Wing')
-            ON CONFLICT (id) DO NOTHING;
-        """)
         logger.info("Non-destructive schema verification complete.")
