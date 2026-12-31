@@ -47,8 +47,10 @@ services:
     build: ./frontend
     container_name: medinexus_frontend
     restart: always
+    environment:
+      - VITE_BACKEND_URL=http://backend:8000
     ports:
-      - "3000:3000"
+      - "5173:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -58,14 +60,18 @@ services:
       - medinexus_network
 
   admin_frontend:
-    build: ./frontend/admins-portal
+    build: ./frontend/admin-portal
     container_name: medinexus-ai-admin_frontend-1
-    command: sh -c "rm -rf node_modules package-lock.json && npm install && npm run dev"
+    command: sh -c "npm install && npm run dev"
+    environment:
+      - VITE_BACKEND_URL=http://backend:8000
     ports:
-      - "3001:3001"
+      - "5174:5174"
     volumes:
-      - ./frontend/admins-portal:/app
+      - ./frontend/admin-portal:/app
       - admins_node_modules:/app/node_modules
+    networks:
+      - medinexus_network
 
 volumes:
   postgres_data:

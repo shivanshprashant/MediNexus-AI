@@ -6,7 +6,7 @@ interface BookAppointmentViewProps {
   specialists: Specialist[];
   appointments?: Appointment[];
   initialDeptFilter?: string;
-  onConfirmBooking: (specialist: Specialist, date: string, time: string, modality: string, reason: string) => void;
+  onConfirmBooking: (specialist: Specialist, date: string, time: string, modality: string, reason: string) => Promise<void>;
   onCancelAppointment?: (aptId: string) => void;
   onShowToast: (msg: string) => void;
 }
@@ -29,10 +29,27 @@ export const BookAppointmentView: React.FC<BookAppointmentViewProps> = ({
     }
   }, [initialDeptFilter]);
   const [bookingSpecialist, setBookingSpecialist] = useState<Specialist | null>(null);
-  const [selectedSlot, setSelectedSlot] = useState('10:00 AM');
-  const [selectedDate, setSelectedDate] = useState('Today, Oct 24');
+  const getLocalDateString = () => {
+    const d = new Date();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  const todayIso = getLocalDateString();
+  const [selectedSlot, setSelectedSlot] = useState('');
+  const [doctorSlots, setDoctorSlots] = useState<{ id: string; startTime: string; endTime: string }[]>([]);
+  React.useEffect(() => {
+    fetch('/api/doctor-slots')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (Array.isArray(data)) setDoctorSlots(data);
+      })
+      .catch(() => {});
+  }, []);
+  const [selectedDate, setSelectedDate] = useState(todayIso);
   const [modality, setModality] = useState<'In-Person OPD' | 'Secure Teleconsult'>('In-Person OPD');
-  const [patientReason, setPatientReason] = useState('Routine cardiac follow-up & medication review.');
+  const [patientReason, setPatientReason] = useState('');
 
   const depts = ['All', 'Cardiology', 'Neurology', 'Orthopedics', 'Endocrinology'];
 
@@ -55,23 +72,18 @@ export const BookAppointmentView: React.FC<BookAppointmentViewProps> = ({
   const displayedSchedule = scheduleFilter === 'upcoming' ? upcomingAppointments : pastAppointments;
 
   const handleBook = async () => {
-    if (!bookingSpecialist) return;
-    try {
-      await createAppointmentApi({
-        doctor_id: bookingSpecialist.id || 'doc-001',
-        date: selectedDate,
-        time: selectedSlot,
-        modality: modality,
-        reason: patientReason,
-      });
-    } catch (err) {
-      console.warn('Booking API fallback:', err);
+    if (!bookingSpecialist || !selectedDate || !selectedSlot) {
+      onShowToast('Please select a date and time slot.');
+      return;
     }
-    onConfirmBooking(bookingSpecialist, selectedDate, selectedSlot, modality, patientReason);
-    setBookingSpecialist(null);
-    onShowToast(`Appointment booked with ${bookingSpecialist.name}`);
-    setActiveSubTab('schedule');
-    setScheduleFilter('upcoming');
+    try {
+      await onConfirmBooking(bookingSpecialist, selectedDate, selectedSlot, modality, patientReason);
+      setBookingSpecialist(null);
+      setActiveSubTab('schedule');
+      setScheduleFilter('upcoming');
+    } catch (err) {
+      // Toast is already handled in onConfirmBooking
+    }
   };
 
   return (
@@ -144,7 +156,14 @@ export const BookAppointmentView: React.FC<BookAppointmentViewProps> = ({
 
           {/* Specialist Cards */}
           <div className="flex flex-col gap-3">
-            {filteredSpecialists.map((spec) => (
+            {filteredSpecialists.length === 0 ? (
+              <div className="text-center py-10 bg-surface-container-lowest rounded-xl border border-outline-variant/30 shadow-sm">
+                <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">person_off</span>
+                <h3 className="font-headline-md text-sm font-bold text-on-surface">No Doctors Found</h3>
+                <p className="text-xs text-on-surface-variant mt-1 px-4">There are currently no specialists available within 80km of your location.</p>
+              </div>
+            ) : (
+              filteredSpecialists.map((spec) => (
               <div
                 key={spec.id}
                 className="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30 shadow-sm flex flex-col gap-3"
@@ -187,7 +206,7 @@ export const BookAppointmentView: React.FC<BookAppointmentViewProps> = ({
                   </button>
                 </div>
               </div>
-            ))}
+            )))}
           </div>
         </>
       )}
@@ -382,37 +401,52 @@ export const BookAppointmentView: React.FC<BookAppointmentViewProps> = ({
               <div>
                 <label className="font-bold uppercase text-[10px] text-gray-500 block mb-1">Select Date</label>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {['Today, Oct 24', 'Fri, Oct 25', 'Mon, Oct 28'].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setSelectedDate(d)}
-                      className={`py-2 rounded-xl text-[11px] font-bold cursor-pointer ${
-                        selectedDate === d ? 'bg-primary text-white' : 'bg-surface-container'
-                      }`}
-                    >
-                      {d}
-                    </button>
-                  ))}
+                  {Array.from({ length: 3 }).map((_, i) => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + i);
+                    const isoDate = d.toISOString().split('T')[0]; // YYYY-MM-DD
+                    const display = i === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                    return (
+                      <button
+                        key={isoDate}
+                        type="button"
+                        onClick={() => setSelectedDate(isoDate)}
+                        className={`py-2 rounded-xl text-[11px] font-bold cursor-pointer ${
+                          selectedDate === isoDate ? 'bg-primary text-white' : 'bg-surface-container'
+                        }`}
+                      >
+                        {display}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div>
                 <label className="font-bold uppercase text-[10px] text-gray-500 block mb-1">Available Slots</label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {['10:00 AM', '02:00 PM', '04:30 PM'].map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setSelectedSlot(t)}
-                      className={`py-2 rounded-xl font-mono text-[11px] cursor-pointer ${
-                        selectedSlot === t ? 'bg-primary text-white font-bold' : 'bg-surface-container'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
+                {doctorSlots.length === 0 ? (
+                  <div className="p-2.5 rounded-xl border border-dashed border-gray-300 bg-gray-50 text-[11px] font-mono text-gray-500 text-center">
+                    No slots added by the doctor yet.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {doctorSlots.map((s) => {
+                      const label = `${s.startTime}–${s.endTime}`;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setSelectedSlot(label)}
+                          className={`py-2 rounded-xl font-mono text-[11px] cursor-pointer ${
+                            selectedSlot === label ? 'bg-primary text-white font-bold' : 'bg-surface-container'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div>

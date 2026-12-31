@@ -34,7 +34,7 @@ class PatientRegisterRequest(BaseModel):
     meds: Optional[str] = ""
     history: Optional[str] = ""
     emergency_contact: Optional[str] = None
-    hospital_id: Optional[str] = "hsp-001"
+    hospital_id: Optional[str] = None
 
 
 class DoctorRegisterRequest(BaseModel):
@@ -43,6 +43,7 @@ class DoctorRegisterRequest(BaseModel):
     full_name: str
     phone: Optional[str] = None
     hospital_id: Optional[str] = None
+    hospital_code: Optional[str] = None
     department_id: Optional[str] = None
     specialization: str
     qualification: Optional[str] = None

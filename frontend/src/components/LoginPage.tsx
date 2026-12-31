@@ -53,7 +53,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setIsAuthenticating(true);
     setLoginError(null);
 
-    const demoEmail = role === 'patient' ? 'ananya.sharma@example.com' : 'dr.shiv@citycare.org';
+    const demoEmail = role === 'patient' ? 'shivansh.prashant@example.com' : 'dr.shiv@morepen.org';
     try {
       const res = await loginUser({
         email: demoEmail,
@@ -61,7 +61,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         role: role,
       });
       setIsAuthenticating(false);
-      onLoginSuccess(role, res.full_name || (role === 'patient' ? 'Ananya Sharma' : 'Dr. Shiv Gupta'));
+      onLoginSuccess(role, res.full_name || (role === 'patient' ? 'Shivansh Prashant' : 'Dr. Shiv Gupta'));
     } catch (err: any) {
       setIsAuthenticating(false);
       setLoginError(err.message || 'Demo authentication failed. Please register your account first.');
@@ -210,7 +210,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 placeholder={
                   selectedRole === 'patient'
                     ? 'e.g. Shivansh Prashant or Shiv@example.com'
-                    : 'e.g. dr.shiv@citycare.org'
+                    : 'e.g. dr.shiv@morepen.org'
                 }
                 className="w-full px-3.5 py-2.5 bg-[#fafdfb] border border-[#c4ded3] rounded-xl text-xs text-[#142620] focus:outline-none focus:ring-2 focus:ring-[#258360] focus:border-transparent transition-all"
               />
@@ -277,28 +277,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </form>
 
           {/* Quick Demo Sign-Ins */}
-          <div className="border-t border-gray-100 pt-3 space-y-2">
-            <span className="text-[10px] font-mono uppercase text-gray-400 block text-center font-bold">
-              Instant Fast-Track Demo Access
-            </span>
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={() => handleDemoSignIn('patient')}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#fafdfb] hover:bg-[#e1eee7] border border-gray-200 text-xs font-mono text-gray-700 font-semibold cursor-pointer flex items-center justify-between"
-              >
-                <span>Demo Patient (Ananya Sharma)</span>
-                <span>→</span>
-              </button>
-              <button
-                onClick={() => handleDemoSignIn('doctor')}
-                className="w-full py-2.5 px-3 rounded-xl bg-[#fafdfb] hover:bg-[#e1eee7] border border-gray-200 text-xs font-mono text-gray-700 font-semibold cursor-pointer flex items-center justify-between"
-              >
-                <span>Demo Doctor (Dr. Shiv Gupta)</span>
-                <span>→</span>
-              </button>
-            </div>
-          </div>
-
           {/* Registration Options Footer */}
           <div className="border-t border-gray-100 pt-4 space-y-2.5">
             <span className="text-xs text-[#526860] font-medium block text-center">New User? Register Your Account:</span>

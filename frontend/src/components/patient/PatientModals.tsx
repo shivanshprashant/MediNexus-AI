@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Hospital, ActiveSosState } from '../../types';
 import { analyzeSymptomsApi, triggerEmergencySosApi, fetchHospitalAmbulanceNumberApi, calculateRouteApi } from '../../services/api';
+import { useLocationContext } from '../../contexts/LocationContext';
 
 interface PatientModalsProps {
   showSOS: boolean;
@@ -21,6 +22,7 @@ interface PatientModalsProps {
   onTriggerSOS: (mode: 'drive-in' | 'ambulance', selectedHospitalId?: string) => void;
   onResetSOS: () => void;
   patientProfile?: any;
+  onRefreshHospitals?: (lat: number, lng: number) => Promise<void>;
 
   showRequestAdmissionModal?: boolean;
   onCloseRequestAdmissionModal?: () => void;
@@ -44,13 +46,22 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
   onTriggerSOS,
   onResetSOS,
   patientProfile,
+  onRefreshHospitals,
   showRequestAdmissionModal,
   onCloseRequestAdmissionModal,
   onSubmitAdmissionRequest,
 }) => {
-  const [symptomText, setSymptomText] = useState('Feeling mild tightness in chest after climbing stairs.');
+  const [symptomText, setSymptomText] = useState('');
   const [routeData, setRouteData] = useState<any>(null);
   const [isMapFullscreen, setIsMapFullscreen] = useState(false);
+  
+  const { location, requestLocation } = useLocationContext();
+
+  React.useEffect(() => {
+    if (location.status === 'detected' && location.latitude && location.longitude && onRefreshHospitals) {
+      onRefreshHospitals(location.latitude, location.longitude).catch(console.error);
+    }
+  }, [location.status, location.latitude, location.longitude, onRefreshHospitals]);
 
   React.useEffect(() => {
     if (activeSos?.mode === 'drive-in') {
@@ -70,8 +81,7 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
     }
   }, [activeSos?.mode, activeSos?.status, activeSos?.redirectedHospitalAddress, activeSos?.hospitalId, activeSos?.hospitalName, hospitals]);
   const [triageResult, setTriageResult] = useState<null | { 
-    level: 'Routine' | 'Urgent' | 'Emergency'; 
-    rec: string;
+    level: 'Routine' | 'Urgent' | 'Emergency'; severity?: string; rec: string; department?: string; hospital?: { found: boolean, name?: string, id?: string, distance_km?: number };
     input_intent?: string;
     next_step?: string;
     immediate_guidance?: string[];
@@ -143,7 +153,9 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
   };
 
   // Hospital Selection State for Emergency Response
-  const [selectedHospitalId, setSelectedHospitalId] = useState<string>(hospitals[0]?.id || 'hosp-1');
+  const [selectedHospitalId, setSelectedHospitalId] = useState<string>(
+    hospitals.find(h => h.vacantBeds > 0)?.id || hospitals[0]?.id || 'hosp-1'
+  );
   const [showHospitalSelector, setShowHospitalSelector] = useState(false);
 
   // Long press to activate Ambulance state
@@ -175,19 +187,19 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
 
   const selectedHospital = hospitals.find((h) => h.id === selectedHospitalId) || hospitals[0] || {
     id: 'hosp-1',
-    name: 'CityCare Hospital (HSP-001)',
-    dist: '1.8 km',
-    time: '6 mins',
-    phone: '+91 11 4910 2000',
-    vacantBeds: 5,
-    address: 'Plot 14, Sector 44, New Delhi',
+    name: 'Hospital Not Found',
+    dist: 'N/A',
+    time: 'N/A',
+    phone: 'N/A',
+    vacantBeds: 0,
+    address: 'Location Unavailable',
   };
 
   const handleAssessSymptoms = async () => {
     setAssessing(true);
     setTriageResult(null); // Phase 19: CLEAR previous result state
     try {
-      const res = await analyzeSymptomsApi(symptomText);
+      const res = await analyzeSymptomsApi(symptomText, '', location.latitude, location.longitude);
       setAssessing(false);
       const level = res.level || 'Routine';
       
@@ -195,12 +207,17 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
         level: level,
         severity: res.severity,
         rec: res.recommendation,
-        input_intent: res.input_intent,
-        next_step: res.next_step,
-        immediate_guidance: res.immediate_guidance,
+        department: res.required_care || res.department || res.recommended_department,
         required_care: res.required_care,
         event_type: res.event_type,
-        department: res.required_care || res.department || res.recommended_department
+        hospital: res.hospital,
+        input_intent:
+          res.domain === 'NON_MEDICAL' ||
+          (typeof res.recommendation === 'string' && res.recommendation.toLowerCase().includes('not a medical term'))
+            ? 'NON_MEDICAL'
+            : (res.input_intent || res.domain),
+        next_step: res.next_step,
+        immediate_guidance: res.immediate_guidance,
       });
 
       if (res.emergency === true || res.severity === 'EMERGENCY' || level === 'Emergency') {
@@ -309,50 +326,61 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
                       <span>{hospitals.length} Available Nearby</span>
                     </div>
 
-                    {hospitals.map((h, idx) => (
-                      <div
-                        key={h.id}
-                        onClick={() => {
-                          setSelectedHospitalId(h.id);
-                          setShowHospitalSelector(false);
-                          onShowToast(`Emergency destination set to ${h.name}`);
-                        }}
-                        className={`p-2.5 rounded-xl border text-xs cursor-pointer transition-all flex items-center justify-between ${
-                          h.id === selectedHospitalId
-                            ? 'bg-primary-container/20 border-primary text-primary font-bold ring-1 ring-primary'
-                            : 'bg-surface-container-low border-gray-200 hover:border-primary/40 text-on-surface'
-                        }`}
-                      >
-                        <div className="space-y-0.5 max-w-[220px]">
-                          <div className="flex items-center gap-1.5">
-                            {idx === 0 && (
-                              <span className="text-[9px] font-bold font-mono px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 shrink-0">
-                                NEAREST
-                              </span>
-                            )}
-                            <span className="font-bold text-xs truncate">{h.name}</span>
-                          </div>
+                    {hospitals.map((h, idx) => {
+                      const isDisabled = h.vacantBeds === 0;
+                      return (
+                        <div
+                          key={h.id}
+                          onClick={() => {
+                            if (isDisabled) return;
+                            setSelectedHospitalId(h.id);
+                            setShowHospitalSelector(false);
+                            onShowToast(`Emergency destination set to ${h.name}`);
+                          }}
+                          className={`p-2.5 rounded-xl border text-xs transition-all flex items-center justify-between ${
+                            isDisabled
+                              ? 'bg-gray-100 border-gray-200 opacity-50 cursor-not-allowed grayscale'
+                              : h.id === selectedHospitalId
+                              ? 'bg-primary-container/20 border-primary text-primary font-bold ring-1 ring-primary cursor-pointer'
+                              : 'bg-surface-container-low border-gray-200 hover:border-primary/40 text-on-surface cursor-pointer'
+                          }`}
+                        >
+                          <div className="space-y-0.5 max-w-[220px]">
+                            <div className="flex items-center gap-1.5">
+                              {idx === 0 && (
+                                <span className="text-[9px] font-bold font-mono px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 shrink-0">
+                                  NEAREST
+                                </span>
+                              )}
+                              <span className="font-bold text-xs truncate">{h.name}</span>
+                            </div>
                           <div className="text-[11px] text-gray-500 truncate">{h.address}</div>
                           <div className="text-[10px] font-mono text-primary font-bold">
                             {h.dist} away • {h.time} ETA
                           </div>
                         </div>
 
-                        <div className="flex flex-col items-end gap-1 shrink-0">
-                          <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-800 font-bold text-[10px]">
-                            {h.vacantBeds} Beds
-                          </span>
-                          {h.id === selectedHospitalId ? (
-                            <span className="text-[10px] text-primary font-bold flex items-center gap-0.5">
-                              <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                              Selected
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${isDisabled ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
+                              {h.vacantBeds} Beds
                             </span>
-                          ) : (
-                            <span className="text-[10px] text-gray-400">Tap to Select</span>
-                          )}
+                            {h.id === selectedHospitalId ? (
+                              <span className="text-[10px] text-primary font-bold flex items-center gap-0.5">
+                                <span className="material-symbols-outlined text-[14px]">check_circle</span>
+                                Selected
+                              </span>
+                            ) : isDisabled ? (
+                              <span className="text-[10px] text-red-500 font-bold flex items-center gap-0.5">
+                                <span className="material-symbols-outlined text-[14px]">block</span>
+                                Full
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-gray-400">Tap to Select</span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
                 {triageResult?.immediate_guidance && triageResult.immediate_guidance.length > 0 && (
@@ -535,11 +563,12 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
                       scrolling="no" 
                       marginHeight={0} 
                       marginWidth={0} 
-                      src={`https://maps.google.com/maps?daddr=${encodeURIComponent(routeData?.end_address || activeSos.redirectedHospitalAddress || selectedHospital?.address || activeSos.hospitalName || 'Hospital')}${activeSos.patientLatitude && activeSos.patientLongitude ? `&saddr=${activeSos.patientLatitude},${activeSos.patientLongitude}` : ''}&output=embed`}
+                      allow="geolocation"
+                      src={`https://maps.google.com/maps?q=${encodeURIComponent(activeSos.redirectedHospitalName ? activeSos.redirectedHospitalName + ', ' + activeSos.redirectedHospitalAddress : activeSos.hospitalName + ', ' + (routeData?.end_address || selectedHospital?.address || ''))}&output=embed`}
                     ></iframe>
                     
                     <a 
-                      href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(routeData?.end_address || activeSos.redirectedHospitalAddress || selectedHospital?.address || activeSos.hospitalName || 'Hospital')}${activeSos.patientLatitude && activeSos.patientLongitude ? `&origin=${activeSos.patientLatitude},${activeSos.patientLongitude}` : ''}&travelmode=driving&dir_action=navigate`}
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(routeData?.end_address || activeSos.redirectedHospitalAddress || selectedHospital?.address || activeSos.hospitalName || 'Hospital')}&travelmode=driving&dir_action=navigate`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="absolute top-2 right-2 bg-blue-600/95 backdrop-blur-sm px-3 py-1.5 rounded-lg shadow-lg border border-blue-500 text-white hover:bg-blue-700 hover:shadow-xl transition-all z-10 flex items-center gap-1.5 font-bold text-xs"
@@ -812,13 +841,18 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
                       triageResult.severity === 'MODERATE' ? 'bg-amber-100 text-amber-800' :
                       'bg-green-100 text-green-800'
                     }`}>
-                      {triageResult.input_intent === 'NON_MEDICAL' ? 'Non-Medical' :
+                      {triageResult.input_intent === 'NON_MEDICAL' ? 'Not a Medical Term' :
                         <>{triageResult.severity === 'EMERGENCY' ? '🚨 ' : ''}{triageResult.severity} PRIORITY</>
                       }
                     </span>
                   </div>
                   
                   <p className="text-on-surface-variant text-[11px] leading-relaxed">{triageResult.rec}</p>
+                    {triageResult.input_intent !== 'NON_MEDICAL' && triageResult.hospital?.found && (
+                      <p className="text-[11px] mt-1 font-semibold text-green-700">
+                        Nearest recommended: {triageResult.hospital.name} ({triageResult.hospital.distance_km} km away).
+                      </p>
+                    )}
                   
                   {triageResult.input_intent === 'MEDICAL' && triageResult.required_care && (
                     <div className="mt-1 flex gap-2">
@@ -829,7 +863,13 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
                     </div>
                   )}
 
-                  {triageResult.immediate_guidance && triageResult.immediate_guidance.length > 0 && (
+                  {triageResult.input_intent === 'NON_MEDICAL' && (
+                    <div className="mt-2 pt-2 border-t border-black/10 text-[11px] text-gray-700 leading-relaxed">
+                      No medical concern detected — no medication or clinical visit is needed. Take care and enjoy your day!
+                    </div>
+                  )}
+
+                  {triageResult.immediate_guidance && triageResult.immediate_guidance.length > 0 ? (
                     <div className="mt-2 pt-2 border-t border-black/10">
                       <strong className="text-[10px] uppercase text-gray-600 block mb-1">Immediate Guidance:</strong>
                       <ul className="list-disc pl-4 text-[11px] text-gray-700 space-y-0.5">
@@ -838,9 +878,24 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
                         ))}
                       </ul>
                     </div>
+                  ) : (
+                    triageResult.input_intent !== 'NON_MEDICAL' &&
+                    (triageResult.severity === 'LOW' || triageResult.severity === 'MODERATE') && (
+                      <div className="mt-2 pt-2 border-t border-black/10">
+                        <strong className="text-[10px] uppercase text-gray-600 block mb-1">
+                          General Comfort & Relief Tips (Not a Diagnosis):
+                        </strong>
+                        <ul className="list-disc pl-4 text-[11px] text-gray-700 space-y-0.5">
+                          <li>Rest in a comfortable, quiet place and avoid strenuous activity.</li>
+                          <li>Stay hydrated with water or light, warm fluids.</li>
+                          <li>Try slow, deep breathing to ease discomfort or stress.</li>
+                          <li>Monitor how you feel and consult a doctor if symptoms worsen or persist.</li>
+                        </ul>
+                      </div>
+                    )
                   )}
 
-                  {triageResult.level !== 'Emergency' && triageResult.department && onNavigateToBook && (
+                  {triageResult.input_intent !== 'NON_MEDICAL' && triageResult.level !== 'Emergency' && triageResult.department && onNavigateToBook && (
                     <div className="pt-2 mt-2 border-t border-black/10">
                       <button
                         onClick={() => {
@@ -849,8 +904,7 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
                         }}
                         className="w-full py-2 bg-primary hover:bg-primary-container text-white hover:text-on-primary-container font-bold text-xs uppercase rounded-lg flex items-center justify-center gap-2 cursor-pointer shadow-md transition-colors"
                       >
-                        <span className="material-symbols-outlined text-[16px]">search</span>
-                        Search {triageResult.department} Doctors
+                        <span className="material-symbols-outlined text-[16px]">{triageResult.severity === 'EMERGENCY' ? 'emergency' : 'search'}</span>{triageResult.severity === 'EMERGENCY' ? 'Emergency Care' : 'Search Doctors'}
                       </button>
                     </div>
                   )}
@@ -873,6 +927,36 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
               <button onClick={onCloseNearbyClinics} className="cursor-pointer text-gray-500">
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
+            </div>
+
+            <div className="mb-4 p-3 rounded-xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-primary text-[18px]">
+                    {location.status === 'detected' ? 'my_location' : 'location_searching'}
+                  </span>
+                  <span className="text-sm font-medium text-on-surface">
+                    {location.status === 'idle' && 'Location needed to sort hospitals'}
+                    {location.status === 'detecting' && 'Detecting location...'}
+                    {location.status === 'detected' && 'Using GPS Location'}
+                    {(location.status === 'denied' || location.status === 'unavailable' || location.status === 'timeout' || location.status === 'insecure') && 'Location unavailable'}
+                  </span>
+                </div>
+                {location.status !== 'detected' && location.status !== 'detecting' && (
+                  <button 
+                    onClick={requestLocation}
+                    className="px-3 py-1 bg-primary text-on-primary text-xs font-bold rounded-full cursor-pointer hover:bg-primary/90"
+                  >
+                    {location.status === 'idle' ? 'Use My Location' : 'Retry'}
+                  </button>
+                )}
+              </div>
+              
+              {location.errorMsg && (
+                <div className="text-xs text-error mt-1">
+                  {location.errorMsg}
+                </div>
+              )}
             </div>
 
             <div className="space-y-2.5 text-xs">
@@ -965,7 +1049,7 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
                 <input
                   type="text"
                   disabled
-                  value="CityCare Hospital (HSP-001)"
+                  value="Morepen Clinic (HSP-001)"
                   className="w-full p-2.5 bg-surface-container-low/60 rounded-xl border border-outline-variant/30 text-on-surface font-semibold text-xs"
                 />
               </div>
@@ -1018,3 +1102,6 @@ export const PatientModals: React.FC<PatientModalsProps> = ({
     </>
   );
 };
+
+
+

@@ -16,7 +16,8 @@ from app.routers import (
     admissions,
     reports,
     admin,
-    location
+    location,
+    slots
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -74,6 +75,7 @@ app.include_router(admissions.router, prefix=settings.API_V1_STR)
 app.include_router(reports.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
 app.include_router(location.router, prefix=settings.API_V1_STR)
+app.include_router(slots.router, prefix=settings.API_V1_STR)
 
 import os
 from fastapi.staticfiles import StaticFiles

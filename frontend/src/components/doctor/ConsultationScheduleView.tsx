@@ -38,6 +38,49 @@ export const ConsultationScheduleView: React.FC<ConsultationScheduleViewProps> =
 
   const [tab, setTab] = useState<'today' | 'upcoming' | 'completed' | 'cancelled'>(getInitialTab);
 
+  // Doctor recurring availability slots (stored in Postgres via /api/doctor-slots)
+  type DoctorSlot = { id: string; startTime: string; endTime: string };
+  const [slots, setSlots] = useState<DoctorSlot[]>([]);
+  const [slotStart, setSlotStart] = useState('09:00');
+  const [slotEnd, setSlotEnd] = useState('09:30');
+
+  React.useEffect(() => {
+    fetch('/api/doctor-slots')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (Array.isArray(data)) setSlots(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleAddSlot = async () => {
+    if (!slotStart || !slotEnd || slotStart >= slotEnd) return;
+    try {
+      const res = await fetch('/api/doctor-slots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ start_time: slotStart, end_time: slotEnd }),
+      });
+      if (res.ok) {
+        const created: DoctorSlot = await res.json();
+        setSlots((prev) => [...prev, created].sort((a, b) => a.startTime.localeCompare(b.startTime)));
+      }
+    } catch {
+      // ignore network error
+    }
+  };
+
+  const handleDeleteSlot = async (id: string) => {
+    try {
+      const res = await fetch(`/api/doctor-slots/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        setSlots((prev) => prev.filter((s) => s.id !== id));
+      }
+    } catch {
+      // ignore network error
+    }
+  };
+
   React.useEffect(() => {
     if (tab === 'today' && counts.today === 0 && counts.upcoming > 0) {
       setTab('upcoming');
@@ -85,6 +128,62 @@ export const ConsultationScheduleView: React.FC<ConsultationScheduleViewProps> =
             <div className="font-headline-md text-xl font-bold text-on-surface">{counts.completed}</div>
           </div>
         </div>
+      </div>
+
+      {/* Manage Available Slots */}
+      <div className="bg-surface-container-lowest p-3.5 rounded-xl shadow-sm border border-outline-variant/30 mb-3 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[18px] text-primary">schedule</span>
+            <span className="font-headline-md text-sm font-bold text-on-surface">Manage Available Slots</span>
+          </div>
+          <span className="text-[11px] font-mono text-on-surface-variant">{slots.length} slot{slots.length === 1 ? '' : 's'}</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            type="time"
+            value={slotStart}
+            onChange={(e) => setSlotStart(e.target.value)}
+            className="text-xs font-mono rounded-lg border border-outline-variant/50 bg-surface px-2 py-1.5 outline-none"
+          />
+          <input
+            type="time"
+            value={slotEnd}
+            onChange={(e) => setSlotEnd(e.target.value)}
+            className="text-xs font-mono rounded-lg border border-outline-variant/50 bg-surface px-2 py-1.5 outline-none"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleAddSlot}
+          className="w-full py-2 rounded-lg bg-primary hover:bg-primary/90 text-on-primary text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+        >
+          <span className="material-symbols-outlined text-[16px]">add_circle</span>
+          <span>Add Slot</span>
+        </button>
+
+        {slots.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {slots.map((s) => (
+              <div
+                key={s.id}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 text-primary border border-primary/20 text-[11px] font-mono font-semibold"
+              >
+                <span>{s.startTime}–{s.endTime}</span>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSlot(s.id)}
+                  title="Delete slot"
+                  className="text-red-600 hover:text-red-800 cursor-pointer flex items-center"
+                >
+                  <span className="material-symbols-outlined text-[14px]">delete</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Tabs */}

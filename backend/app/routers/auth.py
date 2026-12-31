@@ -40,7 +40,7 @@ def _set_auth_cookies(response: Response, access_token: str, refresh_token: str)
 async def login(request: Request, response: Response, req: LoginRequest, pool: asyncpg.Pool = Depends(get_db_pool)):
     identifier = (req.username or req.email).strip()
 
-    if identifier in ["ananya.sharma@example.com", "dr.shiv@citycare.org"]:
+    if identifier in ["shivansh.prashant@example.com", "dr.shiv@citycare.org"]:
         user_id = "usr-demo-patient" if req.role == "patient" else "usr-doc-demo"
         token = create_access_token(
             subject=user_id,
@@ -53,7 +53,7 @@ async def login(request: Request, response: Response, req: LoginRequest, pool: a
             access_token=token,
             role=req.role,
             user_id=user_id,
-            full_name="Ananya Sharma" if req.role == "patient" else "Dr. Shiv Gupta",
+            full_name="Shivansh Prashant" if req.role == "patient" else "Dr. Shiv Gupta",
             email=identifier,
             hospital_id="hsp-001" if req.role == "doctor" else None
         )
@@ -195,7 +195,7 @@ async def register_patient(request: Request, response: Response, req: PatientReg
     mrn = f"ABHA-MN-{uuid.uuid4().hex[:4].upper()}"
     hashed_pwd = hash_password(req.password)
 
-    h_id = req.hospital_id or "hsp-001"
+    h_id = req.hospital_id or None
     if pool:
         async with pool.acquire() as conn:
             existing = await conn.fetchrow("SELECT id FROM users WHERE LOWER(email) = LOWER($1)", req.email)
@@ -234,10 +234,17 @@ async def register_doctor(request: Request, response: Response, req: DoctorRegis
     doctor_id = f"doc-{uuid.uuid4().hex[:8]}"
     doctor_code = f"DOC-MN-{uuid.uuid4().hex[:4].upper()}"
     hashed_pwd = hash_password(req.password)
-    hospital_id = req.hospital_id or "hsp-001"
+    hospital_id = req.hospital_id or None
 
     if pool:
         async with pool.acquire() as conn:
+            if req.hospital_code:
+                hosp = await conn.fetchrow("SELECT id FROM hospitals WHERE UPPER(hospital_code) = UPPER($1)", req.hospital_code)
+                if hosp:
+                    hospital_id = hosp["id"]
+                else:
+                    raise HTTPException(status_code=404, detail="Hospital not found with the provided code.")
+
             existing = await conn.fetchrow("SELECT id FROM users WHERE LOWER(email) = LOWER($1)", req.email)
             if existing:
                 raise HTTPException(status_code=409, detail="Doctor email already registered.")

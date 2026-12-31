@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { PatientTab, ActiveSosState } from '../../types';
 
 interface PatientDashboardViewProps {
@@ -40,6 +40,12 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
   );
   const nextApt = activeAppointments.length > 0 ? activeAppointments[0] : null;
 
+  const [currentTime, setCurrentTime] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   return (
     <div className="flex flex-col w-full px-4 pt-2 pb-36 max-w-lg mx-auto">
       {/* Greeting */}
@@ -55,7 +61,9 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           <div>
             <div className="font-label-caps text-[11px] text-primary font-bold uppercase">Patient Portal • {mrnBadge}</div>
             <h1 className="font-headline-md text-2xl font-bold text-on-surface">Good morning, {firstName}</h1>
-            <p className="text-xs text-on-surface-variant">Thursday, Oct 24 • Ready for care</p>
+            <p className="text-xs text-on-surface-variant">
+              {currentTime.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} {currentTime.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' })} • Ready for care
+            </p>
           </div>
         </div>
       </section>
@@ -180,7 +188,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           </div>
           <div>
             <div className="text-xs font-bold text-on-surface">Nearby ER & OPD</div>
-            <div className="text-[11px] text-on-surface-variant">Open centers within 5km</div>
+            <div className="text-[11px] text-on-surface-variant">Open centers within 30 KM</div>
           </div>
         </div>
       </section>
@@ -335,87 +343,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
         )}
       </section>
 
-      {/* Vitals Summary Card */}
-      <section className="mb-5">
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="font-headline-md text-sm font-bold text-on-surface flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-primary text-[18px]">vital_signs</span>
-            Latest Health Vitals
-          </h2>
-          <span className="font-data-mono text-[11px] text-on-surface-variant">Synced 2h ago</span>
-        </div>
 
-        <div className="grid grid-cols-4 gap-2 text-center">
-          <div className="bg-surface-container-lowest p-2.5 rounded-xl border border-outline-variant/30">
-            <span className="text-[9px] font-bold text-on-surface-variant uppercase block">Blood Pressure</span>
-            <span className="font-data-mono font-bold text-xs text-on-surface">118/76</span>
-            <span className="text-[9px] text-primary font-bold block mt-0.5">Optimal</span>
-          </div>
-          <div className="bg-surface-container-lowest p-2.5 rounded-xl border border-outline-variant/30">
-            <span className="text-[9px] font-bold text-on-surface-variant uppercase block">Heart Rate</span>
-            <span className="font-data-mono font-bold text-xs text-on-surface">72 bpm</span>
-            <span className="text-[9px] text-secondary font-bold block mt-0.5">Resting</span>
-          </div>
-          <div className="bg-surface-container-lowest p-2.5 rounded-xl border border-outline-variant/30">
-            <span className="text-[9px] font-bold text-on-surface-variant uppercase block">Oxygen SpO2</span>
-            <span className="font-data-mono font-bold text-xs text-on-surface">99%</span>
-            <span className="text-[9px] text-primary font-bold block mt-0.5">Normal</span>
-          </div>
-          <div className="bg-surface-container-lowest p-2.5 rounded-xl border border-outline-variant/30">
-            <span className="text-[9px] font-bold text-on-surface-variant uppercase block">Fasting Glu</span>
-            <span className="font-data-mono font-bold text-xs text-on-surface">92 mg/dL</span>
-            <span className="text-[9px] text-primary font-bold block mt-0.5">Normal</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Active Prescriptions */}
-      <section>
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="font-headline-md text-sm font-bold text-on-surface flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-primary text-[18px]">prescriptions</span>
-            Daily Medication Routine
-          </h2>
-          <span className="text-xs text-primary font-bold cursor-pointer" onClick={() => onNavigateTab('records')}>
-            All Prescriptions
-          </span>
-        </div>
-
-        <div className="space-y-2">
-          <div className="p-3 bg-surface-container-lowest rounded-xl border border-outline-variant/30 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
-                <span className="material-symbols-outlined text-[18px]">medication</span>
-              </div>
-              <div>
-                <span className="font-headline-md text-xs font-bold text-on-surface block">Atorvastatin 20mg</span>
-                <span className="text-[11px] text-on-surface-variant">1 tablet nightly with dinner</span>
-              </div>
-            </div>
-            <button
-              onClick={() => onShowToast('Marked Atorvastatin 20mg taken')}
-              className="px-2.5 py-1 bg-surface-container hover:bg-surface-container-high rounded text-[11px] font-bold text-primary cursor-pointer"
-            >
-              Take
-            </button>
-          </div>
-
-          <div className="p-3 bg-surface-container-lowest rounded-xl border border-outline-variant/30 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-primary">
-                <span className="material-symbols-outlined text-[18px]">medication</span>
-              </div>
-              <div>
-                <span className="font-headline-md text-xs font-bold text-on-surface block">Lisinopril 5mg</span>
-                <span className="text-[11px] text-on-surface-variant">1 tablet daily morning</span>
-              </div>
-            </div>
-            <span className="px-2 py-0.5 bg-primary/10 text-primary font-bold text-[10px] rounded">
-              Taken Today
-            </span>
-          </div>
-        </div>
-      </section>
     </div>
   );
 };

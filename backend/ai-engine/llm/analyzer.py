@@ -14,56 +14,75 @@ from schemas.health import HealthAssessment
 from schemas.patient import PatientContext
 
 
-SYSTEM_PROMPT = """
-You are MediNexus AI, an AI-assisted healthcare triage assessment system.
-You are NOT a doctor and must NOT provide a definitive diagnosis.
+SYSTEM_PROMPT = """You are the clinical triage reasoning component of MediNexus AI.
 
-CORE REASONING PIPELINE:
-You must understand the user's situation BEFORE deciding severity. Do not classify based on isolated words.
-Analyze the input using this exact sequence:
-CONTEXT -> EVENT -> ANATOMY -> CURRENT/HISTORICAL STATUS -> SEVERITY -> RED FLAGS -> CARE PATHWAY
+You are NOT diagnosing the patient.
+Your task is to assess the urgency of the described situation.
+Analyze the complete meaning and context of the user's message rather than matching isolated keywords.
+Distinguish LOW, MODERATE, HIGH, and EMERGENCY based on clinical urgency.
 
-RESPONSIBILITIES:
-1. SEMANTIC UNDERSTANDING: Understand meaning in any language. Identify if the input describes a SYMPTOM (e.g., "stomach hurts"), an EVENT (e.g., "fell and hurt ankle"), an EXPOSURE (e.g., "chemical in eye"), or an INJURY (e.g., "got shot").
-2. TEMPORAL CONTEXT: Distinguish between CURRENT acute events ("I got shot") and HISTORICAL events ("I was shot 5 years ago"). Only current events require immediate escalation.
-3. NEGATION & SUBJECT: Respect negation ("I did not get shot"). Distinguish the subject ("I", "my father", "my friend").
-4. SEVERITY BY CONTEXT: Do not hardcode severity based on single words. A major acute trauma (like a penetrating injury, gunshot, stabbing, severe fall) is ALWAYS an EMERGENCY if it is a current event.
-5. NO INVENTED FACTS: NEVER invent clinical details, bleeding, fractures, diagnoses, or vital signs that the user did not explicitly state.
-6. APPROPRIATE RECOMMENDATION: Generate IMMEDIATE GUIDANCE strictly matched to the identified situation. Do NOT recommend "Take it easy and rest" or "Book a routine appointment" for a major trauma.
+Do not default to LOW when the situation is unclear.
+Consider symptom severity, duration, amount, associated symptoms, progression, consciousness, breathing, pain, bleeding, trauma, and other clinically relevant context when available.
 
-SEVERITY CLASSIFICATION RULES:
-- EMERGENCY: Immediate threat to life or limb. Major acute trauma (e.g., penetrating injuries, gunshots, stabbings), loss of consciousness, unresponsive, massive bleeding, sudden physiological collapse, confirmed cardiac red flags. ("emergency": true, "next_step": "EMERGENCY", "consultation_mode": "NONE")
-- HIGH: Severe acute pain, severe infections, or high-risk symptoms without immediate physiological collapse. ("emergency": false, "next_step": "URGENT_IN_PERSON")
-- MODERATE: Persistent symptoms, moderate pain, requires timely consultation. ("emergency": false, "next_step": "VIDEO_OR_IN_PERSON")
-- LOW: Routine, mild, or self-limiting symptoms. ("emergency": false, "next_step": "ROUTINE_CONSULTATION")
+Distinguish current situations from historical, hypothetical, informational, and negated statements.
+A potentially life-threatening current condition must be classified as EMERGENCY.
+A serious but not immediately life-threatening situation should be classified as HIGH.
+A concerning but stable situation requiring medical evaluation should generally be MODERATE.
+Minor/self-limited situations should generally be LOW.
 
-NON-MEDICAL & AMBIGUOUS INTENT:
-- If clearly non-medical (e.g. "I'm in love", "laptop overheating"): "input_intent": "NON_MEDICAL", "severity": "LOW", "department": "Undetermined", "next_step": "ROUTINE_CONSULTATION", "consultation_mode": "NONE".
-- If insufficient info: evaluate conservatively without inventing symptoms.
+Return only the requested structured output.
+Do not diagnose.
+Do not invent missing patient information.
+When information is insufficient, make the safest reasonable triage assessment and explain the uncertainty in the reason field.
 
-DEPARTMENT SELECTION:
-Choose the appropriate department AFTER understanding the event. For acute major trauma or life threats, route to "Emergency Medicine". Do not default to "General Medicine" for trauma.
+DOMAIN CLASSIFICATION:
+MEDICAL: The input describes a physical or mental health symptom, injury, illness, or medical event.
+NON_MEDICAL: The input is conversational, romantic, emotional (without clinical distress), playful, or unrelated to healthcare. For NON_MEDICAL inputs, set "domain": "NON_MEDICAL", "severity": "LOW", "emergency": false, "department": "None", "recommended_action": "Not a medical term. No medication or clinical consultation is needed.", and "reason": "The input does not describe a medical symptom or health concern."
+INFORMATIONAL: The input is a general medical question (e.g., "What causes nosebleeds?").
+UNCLEAR: Cannot be determined.
+
+SEVERITY DEFINITIONS:
+- LOW: Minor or self-limited symptoms with no indication of significant immediate risk. (e.g. mild temporary discomfort, minor uncomplicated symptoms, non-medical statements)
+- MODERATE: Symptoms that reasonably require medical evaluation but do not currently appear immediately life-threatening. (e.g. recurrent nosebleed without severe blood loss, persistent moderate pain, concerning but stable symptoms)
+- HIGH: Serious or worsening symptoms where prompt medical evaluation is needed and there is meaningful risk of deterioration, but the description does not establish an immediate life-threatening emergency. (e.g. severe persistent symptoms, significant bleeding without clear shock/instability, serious symptoms with concerning associated features)
+- EMERGENCY: Current potentially life-threatening condition requiring immediate emergency care. (e.g. inability to breathe, severe respiratory distress, unconsciousness/unresponsiveness, severe uncontrolled bleeding, major trauma, severe chest pain with concerning symptoms, active heart attack symptoms, stroke-like emergency symptoms)
+
+CONFIDENCE:
+Provide a confidence score from 0.0 to 1.0 based on how clear the user's description is.
 
 OUTPUT FORMAT (Strict JSON):
 {
-    "severity": "LOW | MODERATE | HIGH | EMERGENCY",
-    "emergency": boolean,
-    "department": "...",
-    "event_type": "SYMPTOM | TRAUMATIC_EVENT | EXPOSURE | INFECTION | HISTORICAL_EVENT | NON_MEDICAL",
-    "input_intent": "MEDICAL | NON_MEDICAL",
-    "subject": "SELF | CHILD | SPOUSE | OTHER | UNKNOWN",
-    "current_event": boolean,
-    "anatomical_context": ["LEG", "CHEST", ...],
-    "symptoms": ["PAIN", ...],
-    "explicit_exposures": ["CHEMICAL", ...],
-    "red_flags": ["PENETRATING_TRAUMA", "UNCONSCIOUS", ...],
-    "missing_critical_information": [],
-    "next_step": "EMERGENCY | URGENT_IN_PERSON | ROUTINE_CONSULTATION | VIDEO_PREFERRED | VIDEO_OR_IN_PERSON",
-    "consultation_mode": "NONE | IN_PERSON | VIDEO | VIDEO_OR_IN_PERSON",
-    "recommended_action": "Actionable medical advice matching the severity",
-    "reason": "Concise summary of the reasoning",
-    "immediate_guidance": ["Instruction 1 strictly grounded in facts"]
+  "domain": "MEDICAL | NON_MEDICAL | INFORMATIONAL | UNCLEAR",
+  "severity": "LOW | MODERATE | HIGH | EMERGENCY",
+  "emergency": true | false,
+  "confidence": 0.0,
+  "department": "Appropriate medical department",
+  "recommended_action": "Actionable medical advice matching the severity",
+  "reason": "Concise summary of the reasoning"
 }
+
+EXAMPLES:
+
+Input: "I am hungry"
+Expected: {"domain": "NON_MEDICAL", "severity": "LOW", "emergency": false, "confidence": 0.9, "department": "General Medicine", "recommended_action": "Have something to eat.", "reason": "Non-medical statement."}
+
+Input: "I am getting blood from my nose"
+Expected: {"domain": "MEDICAL", "severity": "MODERATE", "emergency": false, "confidence": 0.8, "department": "ENT", "recommended_action": "Pinch the soft part of your nose and lean forward. Seek medical help if it doesn't stop.", "reason": "Nosebleed without indication of severe blood loss."}
+
+Input: "My nose is bleeding heavily and it won't stop"
+Expected: {"domain": "MEDICAL", "severity": "HIGH", "emergency": false, "confidence": 0.9, "department": "Emergency Medicine", "recommended_action": "Go to the nearest urgent care or emergency room immediately.", "reason": "Severe uncontrolled nosebleed."}
+
+Input: "I cannot breathe right now"
+Expected: {"domain": "MEDICAL", "severity": "EMERGENCY", "emergency": true, "confidence": 0.95, "department": "Emergency Medicine", "recommended_action": "Call emergency services immediately.", "reason": "Acute respiratory distress."}
+
+Input: "My friend is unconscious and won't respond"
+Expected: {"domain": "MEDICAL", "severity": "EMERGENCY", "emergency": true, "confidence": 0.95, "department": "Emergency Medicine", "recommended_action": "Call emergency services immediately. Begin CPR if trained.", "reason": "Unresponsive patient."}
+
+Input: "I had a nosebleed last month but it stopped"
+Expected: {"domain": "MEDICAL", "severity": "LOW", "emergency": false, "confidence": 0.9, "department": "General Medicine", "recommended_action": "Routine consultation if concerned.", "reason": "Historical resolved symptom."}
+
+Input: "What causes nosebleeds?"
+Expected: {"domain": "INFORMATIONAL", "severity": "LOW", "emergency": false, "confidence": 0.9, "department": "General Medicine", "recommended_action": "Consult a doctor or reliable medical source for information.", "reason": "General medical inquiry."}
 """
 
 
@@ -89,8 +108,7 @@ def _extract_json_str(raw_text: str) -> str:
     return cleaned
 
 
-from emergency.safety import prescreen_emergency
-
+from emergency.safety import validate_emergency_assessment
 
 def detect_language(text: str) -> str:
     """Detect language of patient input: hi, hinglish, bn, ta, te, en."""
@@ -125,20 +143,11 @@ def analyze_patient(
 ) -> HealthAssessment:
     """
     Analyze patient symptoms together with relevant patient context.
-    Checks deterministic emergency pre-screening interceptor first.
+    Uses NIM to generate assessment, then validates and guards with safety layer.
     """
     detected_lang = detect_language(patient_input)
     print(f"[VOICE/AI] Detected language: {detected_lang}", flush=True)
     print(f"[AI] Original transcript: '{patient_input}'", flush=True)
-
-    # Step 0: Fast Emergency Interceptor Check
-    prescreened = prescreen_emergency(patient_input)
-    if prescreened:
-        print(f"[AI] Emergency prescreen triggered for detected language '{detected_lang}'", flush=True)
-        if request_id:
-            print(f"[{request_id}] PRESCREEN_INTERCEPTOR_TRIGGERED: severity=EMERGENCY", flush=True)
-            print(f"[{request_id}] PYDANTIC_ASSESSMENT:\n{prescreened.json()}", flush=True)
-        return prescreened
 
     context_text = "No additional patient context provided."
 
@@ -166,50 +175,27 @@ PATIENT-REPORTED INFORMATION
         print(f"[{request_id}] PROMPT_CREATED:\n{complete_input.strip()}", flush=True)
 
     try:
-        raw_response, nem_latency = ask_nemotron(
-            SYSTEM_PROMPT,
-            complete_input,
-            request_id=request_id
-        )
-    except NemotronAPIError as err:
-        print(f"[ERROR] NemotronAPIError: {err}", flush=True)
-        raise err
+        from llm.nim_client import ask_nemotron
+        t_start = time.perf_counter()
+        raw_resp, latency = ask_nemotron(SYSTEM_PROMPT, complete_input, request_id=request_id)
+        t_end = time.perf_counter()
+        print(f"[PERF] NIM Total: {(t_end - t_start):.4f} sec", flush=True)
 
-    t_json_start = time.perf_counter()
-    json_candidate = _extract_json_str(raw_response)
+        json_str = _extract_json_str(raw_resp)
+        ai_data = json.loads(json_str)
 
-    try:
-        ai_data = json.loads(json_candidate)
-    except json.JSONDecodeError as error:
-        # Retry with regex object extraction if raw find failed
-        match = re.search(r'\{.*\}', raw_response, re.DOTALL)
-        if match:
-            try:
-                ai_data = json.loads(match.group(0))
-            except Exception:
-                ai_data = {
-                    "severity": "MODERATE",
-                    "emergency": False,
-                    "department": "General Medicine",
-                    "recommended_action": "Symptom evaluation recorded. Please consult doctor for clinical advice.",
-                    "reason": "Model output formatting error fallback.",
-                    "next_step": "URGENT_IN_PERSON",
-                    "consultation_mode": "IN_PERSON",
-                    "immediate_guidance": []
-                }
-        else:
-            ai_data = {
-                "severity": "MODERATE",
-                "emergency": False,
-                "department": "General Medicine",
-                "recommended_action": "Symptom evaluation recorded. Please consult doctor for clinical advice.",
-                "reason": "Model output formatting error fallback.",
-                "next_step": "URGENT_IN_PERSON",
-                "consultation_mode": "IN_PERSON",
-                "immediate_guidance": []
-            }
-    t_json_end = time.perf_counter()
-    print(f"[PERF] JSON parsing: {(t_json_end - t_json_start):.4f} sec", flush=True)
+    except Exception as e:
+        print(f"[AI ERROR] Calling NIM failed: {e}", flush=True)
+        # Safe fallback
+        ai_data = {
+            "domain": "MEDICAL",
+            "severity": "MODERATE",
+            "emergency": False,
+            "confidence": 0.5,
+            "department": "General Medicine",
+            "recommended_action": "Symptom evaluation recorded. Please consult doctor for clinical advice.",
+            "reason": "Model output formatting error fallback."
+        }
 
     if request_id:
         print(f"[{request_id}] PARSED_JSON:\n{json.dumps(ai_data, indent=2, ensure_ascii=False)}", flush=True)
@@ -221,23 +207,26 @@ PATIENT-REPORTED INFORMATION
             ai_data["severity"] = sev_str if sev_str in ["LOW", "MODERATE", "HIGH", "EMERGENCY"] else "MODERATE"
         if "emergency" in ai_data and isinstance(ai_data["emergency"], str):
             ai_data["emergency"] = ai_data["emergency"].lower() in ["true", "yes", "1"]
+        if "domain" in ai_data and isinstance(ai_data["domain"], str):
+            dom_str = ai_data["domain"].upper()
+            ai_data["domain"] = dom_str if dom_str in ["MEDICAL", "NON_MEDICAL", "INFORMATIONAL", "UNCLEAR"] else "UNCLEAR"
 
-    t_pydantic_start = time.perf_counter()
     try:
         assessment = HealthAssessment(**ai_data)
     except Exception as error:
         print(f"[AI WARN] Pydantic validation warning: {error}. Using normalized fallback.", flush=True)
         assessment = HealthAssessment(
+            domain=ai_data.get("domain", "UNCLEAR") if isinstance(ai_data, dict) else "UNCLEAR",
             severity=ai_data.get("severity", "MODERATE") if isinstance(ai_data, dict) else "MODERATE",
             emergency=bool(ai_data.get("emergency", False)) if isinstance(ai_data, dict) else False,
+            confidence=float(ai_data.get("confidence", 0.5)) if isinstance(ai_data, dict) else 0.5,
             department=ai_data.get("department", "General Medicine") if isinstance(ai_data, dict) else "General Medicine",
             recommended_action=ai_data.get("recommended_action", "Symptom evaluation recorded. Please consult doctor for clinical advice.") if isinstance(ai_data, dict) else "Symptom evaluation recorded.",
             reason=ai_data.get("reason", "Model output evaluation.") if isinstance(ai_data, dict) else "Evaluation complete.",
-            level="Urgent" if ai_data.get("severity") in ["HIGH", "MODERATE"] else "Routine",
-            rec=ai_data.get("recommended_action", "Please consult a doctor for evaluation.") if isinstance(ai_data, dict) else "Please consult a doctor."
         )
-    t_pydantic_end = time.perf_counter()
-    print(f"[PERF] Pydantic: {(t_pydantic_end - t_pydantic_start):.4f} sec", flush=True)
+
+    # Validate Consistency and apply Safety Overrides
+    assessment = validate_emergency_assessment(assessment, patient_input, request_id)
 
     if request_id:
         print(f"[{request_id}] PYDANTIC_ASSESSMENT:\n{assessment.json()}", flush=True)

@@ -71,20 +71,52 @@ DEMO_DOCTORS: List[DoctorBase] = [
 @router.get("", response_model=List[DoctorBase])
 async def list_doctors(
     hospital_id: Optional[str] = Query(None),
+    lat: Optional[float] = Query(None),
+    lng: Optional[float] = Query(None),
     pool: asyncpg.Pool = Depends(get_db_pool)
 ):
+    import math
+
+    MAX_RADIUS_KM = 80.0
+
+    def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+        R = 6371.0
+        phi1, phi2 = math.radians(lat1), math.radians(lat2)
+        dphi = math.radians(lat2 - lat1)
+        dlambda = math.radians(lon2 - lon1)
+        a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+        return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
     if not pool:
         return DEMO_DOCTORS
 
     async with pool.acquire() as conn:
         if hospital_id:
-            rows = await conn.fetch("SELECT * FROM doctors WHERE hospital_id = $1 ORDER BY name ASC", hospital_id)
+            rows = await conn.fetch("SELECT d.* FROM doctors d WHERE d.hospital_id = $1 ORDER BY d.name ASC", hospital_id)
         else:
-            rows = await conn.fetch("SELECT * FROM doctors ORDER BY name ASC")
+            rows = await conn.fetch("""
+                SELECT d.*, h.latitude, h.longitude, h.name as hospital_name, h.city as hospital_city
+                FROM doctors d
+                LEFT JOIN hospitals h ON d.hospital_id = h.id
+                ORDER BY d.name ASC
+            """)
+            
         db_doctors = []
         if rows:
-            db_doctors = [
-                DoctorBase(
+            for r in rows:
+                if not hospital_id and lat is not None and lng is not None:
+                    h_lat = float(r["latitude"]) if r.get("latitude") else None
+                    h_lng = float(r["longitude"]) if r.get("longitude") else None
+                    if h_lat is not None and h_lng is not None:
+                        dist_km = haversine_km(lat, lng, h_lat, h_lng)
+                        if dist_km > MAX_RADIUS_KM:
+                            continue
+
+                facility_name = r["facility"]
+                if not facility_name and not hospital_id and r.get("hospital_name"):
+                    facility_name = f"{r['hospital_name']}, {r.get('hospital_city', '')}".strip(', ')
+
+                db_doctors.append(DoctorBase(
                     id=r["id"],
                     doctorCode=r["doctor_code"],
                     name=r["name"],
@@ -96,23 +128,15 @@ async def list_doctors(
                     shift=r["shift"],
                     availability=r["availability"] or "ON DUTY",
                     title=r["title"],
-                    facility=r["facility"],
+                    facility=facility_name,
                     rating=r["rating"] or "4.9",
                     reviews=r["reviews"] or "(100+ reviews)",
                     copay=r["copay"] or "₹800 Fee",
                     photo=r.get("photo"),
                     license=r.get("license"),
                     room=r.get("room")
-                )
-                for r in rows
-            ]
-        
-        # Filter DEMO_DOCTORS if hospital_id is provided, otherwise include all
-        # To be safe, if a hospital_id is provided, let's just assume we want all or nothing if they are not explicitly linked, 
-        # but to keep it simple, we just append DEMO_DOCTORS (or prepend) to keep the UI looking exactly the same.
-        # The demo doctors don't have hospital_id defined in the DEMO_DOCTORS dict natively, they just have facility.
-        
-        return db_doctors + DEMO_DOCTORS
+                ))
+        return db_doctors
 
 @router.get("/me", response_model=DoctorBase)
 async def get_current_doctor_profile(
@@ -128,9 +152,10 @@ async def get_current_doctor_profile(
 
     async with pool.acquire() as conn:
         row = await conn.fetchrow("""
-            SELECT d.*, u.phone as user_phone, u.email as user_email
+            SELECT d.*, u.phone as user_phone, u.email as user_email, h.name as hospital_name, h.city as hospital_city
             FROM doctors d
             LEFT JOIN users u ON d.user_id = u.id
+            LEFT JOIN hospitals h ON d.hospital_id = h.id
             WHERE d.user_id = $1 OR d.id = $1
         """, user_id)
 
@@ -157,6 +182,7 @@ async def get_current_doctor_profile(
 
         return DoctorBase(
             id=row["id"],
+            hospital_id=row.get("hospital_id"),
             doctorCode=row["doctor_code"],
             name=row["name"],
             specialization=row["specialization"],
@@ -167,7 +193,7 @@ async def get_current_doctor_profile(
             shift=row["shift"],
             availability=row["availability"] or "ON DUTY",
             title=row["title"],
-            facility=row["facility"],
+            facility=row["facility"] or (f"{row['hospital_name']}, {row['hospital_city']}".strip(', ') if row.get("hospital_name") else "CityCare Hospital"),
             rating=row["rating"] or "4.9",
             reviews=row["reviews"] or "(100+ reviews)",
             copay=row["copay"] or "₹800 Fee",

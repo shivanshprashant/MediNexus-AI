@@ -455,6 +455,23 @@ async def add_department(
     services_json = json.dumps(body.services or [])
 
     if not pool:
+        from app.routers.hospitals import INITIAL_DETAILED_HOSPITAL
+        new_dept = {
+            "id": dept_id,
+            "code": body.code,
+            "name": body.name,
+            "description": body.description or "",
+            "contactPhone": body.contactPhone or "",
+            "locationFloor": body.locationFloor or "Ground Floor",
+            "operatingHours": body.operatingHours or "24x7",
+            "is24x7": body.is24x7 if body.is24x7 is not None else True,
+            "hasEmergencySupport": body.hasEmergencySupport if body.hasEmergencySupport is not None else False,
+            "status": "ACTIVE",
+            "services": body.services or [],
+            "beds": [],
+            "doctors": []
+        }
+        INITIAL_DETAILED_HOSPITAL["departments"].append(new_dept)
         return DepartmentResponse(
             id=dept_id, code=body.code, name=body.name,
             description=body.description or "",
@@ -678,6 +695,20 @@ async def add_bed_to_department(
     bed_id = f"bed-{uuid.uuid4().hex[:10]}"
 
     if not pool:
+        from app.routers.hospitals import INITIAL_DETAILED_HOSPITAL
+        new_bed = {
+            "id": bed_id,
+            "department_id": body.department_id,
+            "bedType": body.bed_type,
+            "total": body.total,
+            "occupied": 0,
+            "available": body.total,
+            "floorWard": body.floor_ward
+        }
+        for dept in INITIAL_DETAILED_HOSPITAL["departments"]:
+            if dept["id"] == body.department_id:
+                dept["beds"].append(new_bed)
+                break
         return BedResponse(
             id=bed_id, department_id=body.department_id,
             bedType=body.bed_type, total=body.total,

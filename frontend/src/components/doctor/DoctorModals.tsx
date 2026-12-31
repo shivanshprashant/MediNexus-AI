@@ -18,6 +18,7 @@ interface DoctorModalsProps {
   // Enhanced SOS Props
   activeSos?: ActiveSosState | null;
   hospitals?: Hospital[];
+  currentDoctorHospitalId?: string;
   onAcceptEmergencyIntake?: () => void;
   onRedirectEmergencyPatient?: (targetHospitalId: string) => void;
   onResolveEmergency?: () => void;
@@ -61,6 +62,7 @@ export const DoctorModals: React.FC<DoctorModalsProps> = ({
   onAcceptEmergency,
   activeSos,
   hospitals = [],
+  currentDoctorHospitalId,
   onAcceptEmergencyIntake,
   onRedirectEmergencyPatient,
   onResolveEmergency,
@@ -81,10 +83,10 @@ export const DoctorModals: React.FC<DoctorModalsProps> = ({
   patients = [],
   onConfirmScheduleAppointment,
 }) => {
-  const [reschedDate, setReschedDate] = useState('Mon 24');
-  const [reschedTime, setReschedTime] = useState('09:00 AM');
-  const [notes, setNotes] = useState('Pt reports retrosternal tightness on exertion. Resting ECG normal sinus rhythm.');
-  const [plan, setPlan] = useState('Titrate beta-blocker. Schedule 24hr Holter monitoring within 48 hours.');
+  const [reschedDate, setReschedDate] = useState('');
+  const [reschedTime, setReschedTime] = useState('');
+  const [notes, setNotes] = useState('');
+  const [plan, setPlan] = useState('');
 
   // Schedule Appointment Form State
   const todayISO = new Date().toISOString().split('T')[0];
@@ -99,10 +101,22 @@ export const DoctorModals: React.FC<DoctorModalsProps> = ({
 
   // Redirection state
   const [showRedirectPicker, setShowRedirectPicker] = useState(false);
-  const partnerHospitals = hospitals.filter((h) => h.id !== 'hsp-001' && h.id !== 'hosp-1');
+  
+  // A partner hospital is any hospital that is NOT the doctor's current hospital.
+  // We use currentDoctorHospitalId to accurately filter this out.
+  const excludeId = currentDoctorHospitalId || 'hsp-001';
+  const partnerHospitals = hospitals.filter((h) => h.id !== excludeId && h.id !== 'hosp-1');
+  
   const [selectedPartnerHospitalId, setSelectedPartnerHospitalId] = useState(
-    partnerHospitals[0]?.id || hospitals[1]?.id || 'hosp-2'
+    partnerHospitals.find(h => h.vacantBeds > 0)?.id || partnerHospitals[0]?.id || 'hsp-001'
   );
+
+  // If hospitals change or modal opens, re-select the first available partner
+  useEffect(() => {
+    if (partnerHospitals.length > 0 && !partnerHospitals.find(h => h.id === selectedPartnerHospitalId && h.vacantBeds > 0)) {
+      setSelectedPartnerHospitalId(partnerHospitals.find(h => h.vacantBeds > 0)?.id || partnerHospitals[0].id);
+    }
+  }, [partnerHospitals, selectedPartnerHospitalId]);
 
   // Reports state
   const [patientReports, setPatientReports] = useState<any[]>([]);
@@ -439,30 +453,37 @@ export const DoctorModals: React.FC<DoctorModalsProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    {partnerHospitals.map((h) => (
+                    {partnerHospitals.map((h) => {
+                      const isDisabled = h.vacantBeds === 0;
+                      return (
                       <div
                         key={h.id}
-                        onClick={() => setSelectedPartnerHospitalId(h.id)}
-                        className={`p-2.5 rounded-xl border cursor-pointer flex items-center justify-between transition-all ${
-                          selectedPartnerHospitalId === h.id
-                            ? 'border-primary bg-primary-container/20 font-bold shadow-xs'
-                            : 'border-outline-variant/30 bg-surface-container-lowest'
+                        onClick={() => !isDisabled && setSelectedPartnerHospitalId(h.id)}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                          isDisabled
+                            ? 'border-gray-200 bg-gray-100 opacity-50 cursor-not-allowed grayscale'
+                            : selectedPartnerHospitalId === h.id
+                              ? 'border-primary bg-primary-container/20 font-bold shadow-xs cursor-pointer'
+                              : 'border-outline-variant/30 bg-surface-container-lowest cursor-pointer'
                         }`}
                       >
                         <div>
                           <strong className="text-xs text-on-surface block">{h.name}</strong>
                           <span className="text-[10px] text-on-surface-variant block">{h.address}</span>
-                          <span className="text-[10px] text-primary font-bold mt-0.5 block">{h.vacantBeds} Vacant ER Beds</span>
+                          <span className={`text-[10px] font-bold mt-0.5 block ${isDisabled ? 'text-red-600' : 'text-primary'}`}>
+                            {isDisabled ? 'No ER Beds Available' : `${h.vacantBeds} Vacant ER Beds`}
+                          </span>
                         </div>
                         <input
                           type="radio"
                           name="partnerHospital"
                           checked={selectedPartnerHospitalId === h.id}
-                          onChange={() => setSelectedPartnerHospitalId(h.id)}
+                          disabled={isDisabled}
+                          onChange={() => !isDisabled && setSelectedPartnerHospitalId(h.id)}
                           className="w-4 h-4 text-primary"
                         />
                       </div>
-                    ))}
+                    )})}
                   </div>
 
                   <button
@@ -489,7 +510,7 @@ export const DoctorModals: React.FC<DoctorModalsProps> = ({
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-surface-container-lowest rounded-2xl shadow-xl p-5 flex flex-col gap-3">
             <div className="flex items-center justify-between border-b pb-2">
-              <h3 className="font-headline-md text-sm font-bold">EHR: Ananya Sharma (29F)</h3>
+              <h3 className="font-headline-md text-sm font-bold">EHR: Shivansh Prashant (29F)</h3>
               <button onClick={onCloseEHR} className="cursor-pointer text-gray-500">
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
